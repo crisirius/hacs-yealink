@@ -1,20 +1,21 @@
 # Yealink T5x Phone für Home Assistant
 
 **English** – Local Home Assistant integration for Yealink T5x phones (tested
-with the **T54W**, firmware `96.87.0.15`). It talks directly to the phone's
-unofficial web API: no cloud, no MQTT broker and no separate monitor process.
-It provides online and talking state, firmware/MAC/IP data, Wi-Fi, SIP line
-registration, the latest call, optional Bluetooth headset detection over
-syslog, and call control (dial, hang up, reboot) through buttons, services and
-a text entity.
+with the **T54W**, firmware `96.87.0.15` and `96.87.0.28`). It talks directly
+to the phone's unofficial web API: no cloud, no MQTT broker and no separate
+monitor process. It provides online and talking state, firmware/MAC/IP data,
+Wi-Fi, SIP line registration, the latest call, optional Bluetooth headset
+detection over syslog, and call control (dial, hang up, reboot) through
+buttons, services and a text entity.
 
 **Deutsch** – Lokale Home-Assistant-Integration für Yealink-T5x-Telefone
-(getestet mit dem **T54W**, Firmware `96.87.0.15`). Sie spricht die
-inoffizielle Web-API des Telefons direkt an: ohne Cloud, ohne MQTT-Broker und
-ohne zusätzlichen Monitor-Prozess. Sie liefert Online- und Gesprächsstatus,
-Firmware-/MAC-/IP-Daten, WLAN, SIP-Leitungsregistrierung, den letzten Anruf,
-optionale Bluetooth-Headset-Erkennung per Syslog sowie Anrufsteuerung
-(wählen, auflegen, neustarten) über Buttons, Services und eine Text-Entity.
+(getestet mit dem **T54W**, Firmware `96.87.0.15` und `96.87.0.28`). Sie
+spricht die inoffizielle Web-API des Telefons direkt an: ohne Cloud, ohne
+MQTT-Broker und ohne zusätzlichen Monitor-Prozess. Sie liefert Online- und
+Gesprächsstatus, Firmware-/MAC-/IP-Daten, WLAN, SIP-Leitungsregistrierung,
+den letzten Anruf, optionale Bluetooth-Headset-Erkennung per Syslog sowie
+Anrufsteuerung (wählen, auflegen, neustarten) über Buttons, Services und eine
+Text-Entity.
 
 ## Funktionen
 
@@ -229,7 +230,8 @@ IP manuell im Telefon-Webinterface eintragen.
 ## Bekannte Einschränkungen
 
 - Nur Polling, keine Push-Verbindung. Das Intervall bestimmt die Verzögerung.
-- Getestet mit T54W / `96.87.0.15`; andere T5x-Modelle können abweichen.
+- Getestet mit T54W / `96.87.0.15` und `96.87.0.28`; andere T5x-Modelle können
+  abweichen.
 - Headset-Erkennung benötigt Syslog (UDP, unverschlüsselt).
 - Die Anrufliste wird nur als „letzter Anruf“ exportiert (v0.1).
 - Die Netzwerksuche erreicht nur direkt angeschlossene private Netze; sie
