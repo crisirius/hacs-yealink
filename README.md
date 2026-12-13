@@ -281,6 +281,7 @@ custom_components/yealink_t54w/
 ├── const.py           Konstanten
 ├── coordinator.py     Polling + automatischer Re-Login
 ├── discovery.py       Netzwerksuche nach Yealink-Telefonen
+├── diagnostics.py     redigierte Diagnoseausgabe
 ├── entity.py          gemeinsame Gerätezuordnung
 ├── manifest.json
 ├── model.py           reine Antwort-Abbildung (ohne Home Assistant)
