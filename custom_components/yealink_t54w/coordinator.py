@@ -205,7 +205,7 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
             return dict(self._headset_cache) if self._headset_cache else None
 
         before = self.syslog.last_seq
-        self._optional(lambda: self.client.get("/api/common/donglestatus?type=2"), None)
+        self._optional(self.client.dongle_status, None)
         deadline = time.time() + 0.5
         headset = None
         while time.time() < deadline:

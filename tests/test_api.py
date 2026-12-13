@@ -23,15 +23,16 @@ class _FakeResponse:
 
 
 class _RecordingOpener:
-    def __init__(self) -> None:
+    def __init__(self, body: bytes = b'{"ret":"ok","data":{}}') -> None:
         self.requests: list[object] = []
+        self._body = body
 
     def open(self, request: object, timeout: float | None = None) -> _FakeResponse:
         self.requests.append(request)
-        return _FakeResponse()
+        return _FakeResponse(self._body)
 
 
-@pytest.mark.parametrize("method", ["reboot", "restart_web", "logout"])
+@pytest.mark.parametrize("method", ["reboot", "hangup"])
 def test_bodyless_post_commands_send_an_empty_json_body(method: str) -> None:
     client = api.Yealink("phone")
     opener = _RecordingOpener()
@@ -40,6 +41,34 @@ def test_bodyless_post_commands_send_an_empty_json_body(method: str) -> None:
     getattr(client, method)()
 
     request = opener.requests[0]
+    assert request.data == b"{}"  # type: ignore[attr-defined]
+
+
+def test_html_response_is_rejected_instead_of_reported_as_success() -> None:
+    client = api.Yealink("phone")
+    client._opener = _RecordingOpener(body=b"<html><body>login</body></html>")
+
+    with pytest.raises(api.YealinkError, match="invalid JSON"):
+        client.info(["wui.device"])
+
+
+def test_empty_response_is_still_treated_as_success() -> None:
+    client = api.Yealink("phone")
+    client._opener = _RecordingOpener(body=b"")
+
+    assert isinstance(client.reboot(), dict)
+
+
+def test_dongle_status_uses_the_dongle_endpoint() -> None:
+    client = api.Yealink("phone")
+    opener = _RecordingOpener()
+    client._opener = opener
+
+    client.dongle_status()
+
+    request = opener.requests[0]
+    assert "/api/common/donglestatus" in request.full_url  # type: ignore[attr-defined]
+    assert "type=2" in request.full_url  # type: ignore[attr-defined]
     assert request.data == b"{}"  # type: ignore[attr-defined]
 
 
