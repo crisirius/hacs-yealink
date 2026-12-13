@@ -56,3 +56,28 @@ def test_resolve_unique_id_falls_back_to_the_host() -> None:
         const.resolve_unique_id("not-a-mac", "also:not:a:mac", "PHONE.local")
         == "phone.local"
     )
+
+
+def test_scan_interval_uses_the_default_for_missing_or_junk_values() -> None:
+    assert const.scan_interval({}) == const.DEFAULT_SCAN_INTERVAL
+    assert const.scan_interval({"scan_interval": "junk"}) == const.DEFAULT_SCAN_INTERVAL
+
+
+def test_scan_interval_accepts_numeric_strings() -> None:
+    assert const.scan_interval({"scan_interval": "45"}) == 45
+
+
+def test_scan_interval_clamps_to_the_form_range() -> None:
+    assert const.scan_interval({"scan_interval": 1}) == const.MIN_SCAN_INTERVAL
+    assert const.scan_interval({"scan_interval": 5000}) == const.MAX_SCAN_INTERVAL
+
+
+def test_syslog_port_uses_the_default_for_missing_or_junk_values() -> None:
+    assert const.syslog_port({}) == const.DEFAULT_SYSLOG_PORT
+    assert const.syslog_port({"syslog_port": "n/a"}) == const.DEFAULT_SYSLOG_PORT
+
+
+def test_syslog_port_clamps_to_the_valid_range() -> None:
+    assert const.syslog_port({"syslog_port": 80}) == const.MIN_SYSLOG_PORT
+    assert const.syslog_port({"syslog_port": 70000}) == const.MAX_SYSLOG_PORT
+    assert const.syslog_port({"syslog_port": "5515"}) == 5515

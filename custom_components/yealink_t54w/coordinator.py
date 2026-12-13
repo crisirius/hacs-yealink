@@ -17,11 +17,10 @@ from .const import (
     ACCOUNT_REFRESH,
     CALLLOG_LIMIT,
     CALLLOG_REFRESH,
-    CONF_SCAN_INTERVAL,
-    DEFAULT_SCAN_INTERVAL,
     HEADSET_REFRESH,
     as_bool,
     pick,
+    scan_interval,
 )
 from .model import PhoneData, map_accounts, map_wifi, parse_call, phone_info
 from .syslog import SyslogReceiver
@@ -39,7 +38,7 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
         client: Yealink,
         syslog: SyslogReceiver | None,
     ) -> None:
-        interval = int(entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL))
+        interval = scan_interval(entry.options)
         super().__init__(
             hass,
             _LOGGER,

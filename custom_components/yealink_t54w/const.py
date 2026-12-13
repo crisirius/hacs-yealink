@@ -68,6 +68,32 @@ def as_int(value: Any, default: int = 0) -> int:
         return default
 
 
+def _clamped(value: Any, minimum: int, maximum: int, default: int) -> int:
+    """Return ``value`` as int, clamped into ``[minimum, maximum]``."""
+    number = as_int(value, default=default)
+    return max(minimum, min(maximum, number))
+
+
+def scan_interval(options: Mapping[str, Any]) -> int:
+    """Return the poll interval from the options, always inside the form range."""
+    return _clamped(
+        options.get(CONF_SCAN_INTERVAL),
+        MIN_SCAN_INTERVAL,
+        MAX_SCAN_INTERVAL,
+        DEFAULT_SCAN_INTERVAL,
+    )
+
+
+def syslog_port(options: Mapping[str, Any]) -> int:
+    """Return the syslog port from the options, always inside the valid range."""
+    return _clamped(
+        options.get(CONF_SYSLOG_PORT),
+        MIN_SYSLOG_PORT,
+        MAX_SYSLOG_PORT,
+        DEFAULT_SYSLOG_PORT,
+    )
+
+
 def normalize_mac(value: str) -> str:
     """Return a MAC address as lowercase hex without separators."""
     return value.translate(_MAC_SEPARATORS).lower()

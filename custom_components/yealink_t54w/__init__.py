@@ -25,14 +25,13 @@ from .const import (
     CONF_ENABLE_HEADSET,
     CONF_HOST,
     CONF_PASSWORD,
-    CONF_SYSLOG_PORT,
     CONF_USERNAME,
     CONF_VERIFY_TLS,
-    DEFAULT_SYSLOG_PORT,
     DOMAIN,
     call_control_enabled,
     is_mac,
     normalize_mac,
+    syslog_port,
 )
 from .coordinator import YealinkCoordinator
 from .netutil import local_ip_for_host
@@ -126,7 +125,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     previous_syslog: dict[str, str] | None = None
 
     if options.get(CONF_ENABLE_HEADSET, True):
-        port = int(options.get(CONF_SYSLOG_PORT, DEFAULT_SYSLOG_PORT))
+        port = syslog_port(options)
         syslog, _transport = await async_start_syslog(hass, port, host)
         if syslog is not None and options.get(CONF_CONFIGURE_SYSLOG, True):
             previous_syslog = await hass.async_add_executor_job(

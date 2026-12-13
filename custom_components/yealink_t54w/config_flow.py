@@ -102,6 +102,32 @@ def _phone_selector(phones: list[DiscoveredPhone]) -> SelectSelector:
     )
 
 
+def _option_fields(defaults: dict[str, Any]) -> dict[Any, Any]:
+    """Polling and feature toggles shared by setup and the options flow."""
+    return {
+        vol.Optional(
+            CONF_SCAN_INTERVAL,
+            default=defaults.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+        ): _scan_interval_selector(),
+        vol.Optional(
+            CONF_ENABLE_CALL_CONTROL,
+            default=defaults.get(CONF_ENABLE_CALL_CONTROL, True),
+        ): cv.boolean,
+        vol.Optional(
+            CONF_ENABLE_HEADSET,
+            default=defaults.get(CONF_ENABLE_HEADSET, True),
+        ): cv.boolean,
+        vol.Optional(
+            CONF_SYSLOG_PORT,
+            default=defaults.get(CONF_SYSLOG_PORT, DEFAULT_SYSLOG_PORT),
+        ): _port_selector(),
+        vol.Optional(
+            CONF_CONFIGURE_SYSLOG,
+            default=defaults.get(CONF_CONFIGURE_SYSLOG, True),
+        ): cv.boolean,
+    }
+
+
 def _settings_schema(
     *, include_host: bool = False, defaults: dict[str, Any] | None = None
 ) -> vol.Schema:
@@ -123,36 +149,7 @@ def _settings_schema(
             default=defaults.get(CONF_VERIFY_TLS, DEFAULT_VERIFY_TLS),
         )
     ] = cv.boolean
-    fields[
-        vol.Optional(
-            CONF_SCAN_INTERVAL,
-            default=defaults.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
-        )
-    ] = _scan_interval_selector()
-    fields[
-        vol.Optional(
-            CONF_ENABLE_CALL_CONTROL,
-            default=defaults.get(CONF_ENABLE_CALL_CONTROL, True),
-        )
-    ] = cv.boolean
-    fields[
-        vol.Optional(
-            CONF_ENABLE_HEADSET,
-            default=defaults.get(CONF_ENABLE_HEADSET, True),
-        )
-    ] = cv.boolean
-    fields[
-        vol.Optional(
-            CONF_SYSLOG_PORT,
-            default=defaults.get(CONF_SYSLOG_PORT, DEFAULT_SYSLOG_PORT),
-        )
-    ] = _port_selector()
-    fields[
-        vol.Optional(
-            CONF_CONFIGURE_SYSLOG,
-            default=defaults.get(CONF_CONFIGURE_SYSLOG, True),
-        )
-    ] = cv.boolean
+    fields.update(_option_fields(defaults))
 
     return vol.Schema(fields)
 
@@ -471,28 +468,5 @@ class YealinkOptionsFlow(OptionsFlow):
         options = entry.options if entry is not None else {}
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Optional(
-                        CONF_SCAN_INTERVAL,
-                        default=options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
-                    ): _scan_interval_selector(),
-                    vol.Optional(
-                        CONF_ENABLE_CALL_CONTROL,
-                        default=options.get(CONF_ENABLE_CALL_CONTROL, True),
-                    ): cv.boolean,
-                    vol.Optional(
-                        CONF_ENABLE_HEADSET,
-                        default=options.get(CONF_ENABLE_HEADSET, True),
-                    ): cv.boolean,
-                    vol.Optional(
-                        CONF_SYSLOG_PORT,
-                        default=options.get(CONF_SYSLOG_PORT, DEFAULT_SYSLOG_PORT),
-                    ): _port_selector(),
-                    vol.Optional(
-                        CONF_CONFIGURE_SYSLOG,
-                        default=options.get(CONF_CONFIGURE_SYSLOG, True),
-                    ): cv.boolean,
-                }
-            ),
+            data_schema=vol.Schema(_option_fields(dict(options))),
         )
