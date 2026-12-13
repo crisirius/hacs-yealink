@@ -132,3 +132,11 @@ def test_new_accounts_returns_only_ids_not_seen_before() -> None:
     assert model.new_accounts(accounts, set()) == [{"id": "1"}, {"id": "2"}]
     assert model.new_accounts(accounts, {"1"}) == [{"id": "2"}]
     assert model.new_accounts(accounts, {"1", "2"}) == []
+
+
+def test_new_accounts_updates_the_seen_set() -> None:
+    seen: set[str] = {"1"}
+
+    model.new_accounts([{"id": "1"}, {"id": "2"}], seen)
+
+    assert seen == {"1", "2"}

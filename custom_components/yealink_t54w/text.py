@@ -65,4 +65,5 @@ class YealinkDialTextEntity(YealinkEntity, TextEntity):
         # Only show the number once the phone accepted the call, otherwise a
         # failed dial would leave a misleading value in the entity.
         runtime.dial_number = number
+        self.async_write_ha_state()
         await runtime.coordinator.async_request_refresh()

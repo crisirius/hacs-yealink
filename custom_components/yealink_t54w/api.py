@@ -32,7 +32,13 @@ class YealinkError(RuntimeError):
 
 def is_auth_error(exc: YealinkError) -> bool:
     """Return True when the phone reports an expired/invalid session."""
-    return isinstance(exc.error, dict) and exc.error.get("webStatus") == "noauth"
+    if isinstance(exc.error, dict) and exc.error.get("webStatus") == "noauth":
+        return True
+    # Some endpoints answer with an empty 401/403 body instead of the
+    # ``webStatus`` JSON.  Treat those as expired sessions as well, so the
+    # coordinator retries the login once before giving up.
+    message = str(exc)
+    return "HTTP 401" in message or "HTTP 403" in message
 
 
 def is_wrong_password(exc: YealinkError) -> bool:
@@ -154,11 +160,20 @@ class Yealink:
             # Some endpoints answer with an empty body on success.  Anything
             # else (an HTML login page, a proxy error page) must not be
             # mistaken for a successful JSON response.
+            if not raw.strip() and status < 400:
+                return {}
             if not raw.strip():
-                return {"ret": "ok", "data": None}
+                raise YealinkError(
+                    f"{method} {path} failed: HTTP {status}"
+                ) from None
             raise YealinkError(
                 f"{method} {path} failed: invalid JSON response (HTTP {status})"
             ) from None
+
+        if not isinstance(payload, dict):
+            raise YealinkError(
+                f"{method} {path} failed: invalid JSON response (HTTP {status})"
+            )
 
         ret = payload.get("ret")
         if ret in ("ok", "true", True):
@@ -234,8 +249,6 @@ class Yealink:
         includes the password-related ``wui.common`` fields.
         """
         data = self.post("/api/common/info", {"idlist": idlist or ["wui.device"]})
-        if not self.csrf_token:
-            self.csrf_token = data.get("wui.common.token") or None
         return data
 
     def account_status(self) -> dict:
@@ -252,7 +265,7 @@ class Yealink:
 
     def dongle_status(self) -> dict:
         """Ask the phone to emit its Bluetooth dongle state via syslog."""
-        return self.post("/api/common/donglestatus?type=2", {})
+        return self.get("/api/common/donglestatus?type=2")
 
     # ------------------------------------------------------------ config (inner)
 

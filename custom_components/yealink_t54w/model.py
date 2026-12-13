@@ -108,12 +108,15 @@ def account_by_id(
 def new_accounts(
     accounts: list[dict[str, Any]], seen: set[str]
 ) -> list[dict[str, Any]]:
-    """Return the accounts that do not have entities yet."""
+    """Return the accounts that do not have entities yet.
+
+    ``seen`` is updated in place with the returned account IDs.
+    """
     fresh: list[dict[str, Any]] = []
     for account in accounts:
         account_id = str(account.get("id"))
         if account_id in seen:
             continue
-        seen = seen | {account_id}
+        seen.add(account_id)
         fresh.append(account)
     return fresh

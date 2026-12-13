@@ -42,7 +42,6 @@ async def async_setup_entry(
         fresh = new_accounts(coordinator.data.accounts, known_accounts)
         if not fresh:
             return
-        known_accounts.update(str(account.get("id")) for account in fresh)
         async_add_entities(
             [
                 AccountRegisteredBinarySensor(coordinator, entry, account)
