@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import time
-from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
@@ -16,36 +15,18 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .api import Yealink, YealinkError, is_auth_error, is_wrong_password
 from .const import (
     ACCOUNT_REFRESH,
-    CALL_TYPES,
     CALLLOG_LIMIT,
     CALLLOG_REFRESH,
     CONF_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     HEADSET_REFRESH,
     as_bool,
-    as_int,
     pick,
-    trans_account_status,
 )
+from .model import PhoneData, map_accounts, map_wifi, parse_call, phone_info
 from .syslog import SyslogReceiver
 
 _LOGGER = logging.getLogger(__name__)
-
-
-@dataclass
-class PhoneData:
-    """Snapshot of the phone state."""
-
-    online: bool
-    talking: bool
-    call_state: str
-    phone: dict[str, Any]
-    accounts: list[dict[str, Any]]
-    wifi: dict[str, Any]
-    headset: dict[str, Any] | None
-    last_call: dict[str, Any] | None
-    polled_at: datetime
-    poll_count: int
 
 
 class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
@@ -134,42 +115,14 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
             self._account_cache = self._optional(self.client.account_info, []) or []
             self._account_time = now
 
-        accounts: list[dict[str, Any]] = []
-        for account in self._account_cache:
-            status = statuses.get(str(account.get("id")), account.get("status", "0"))
-            text = trans_account_status(status)
-            if not account.get("userName"):
-                continue
-            accounts.append(
-                {
-                    "id": account.get("id"),
-                    "label": account.get("label") or account.get("displayName") or "",
-                    "number": account.get("userName") or "",
-                    "server": account.get("sipServer") or "",
-                    "status": str(status),
-                    "status_text": text,
-                    "registered": text == "Registered",
-                }
-            )
+        accounts = map_accounts(self._account_cache, statuses)
 
-        wifi_raw = self._optional(self.client.wifi_status, {}) or {}
-        connected = str(wifi_raw.get("constatus")) == "1"
-        signal = as_int(wifi_raw.get("signal"))
-        wifi = {
-            "connected": connected,
-            "ssid": (wifi_raw.get("ssid") or "") if connected else "",
-            "signal": signal,
-            "signal_percent": min(100, round(signal / 4 * 100)) if connected else None,
-            "channel": wifi_raw.get("channel"),
-            "speed": wifi_raw.get("speed"),
-            "freq": wifi_raw.get("fre"),
-            "mac": wifi_raw.get("mac") or "",
-        }
+        wifi = map_wifi(self._optional(self.client.wifi_status, {}) or {})
 
         if now - self._calllog_time > CALLLOG_REFRESH:
             calllog = self._optional(self.client.calllog, {}) or {}
             calls = calllog.get("calls") or []
-            self._calls = [self._parse_call(call) for call in calls[:CALLLOG_LIMIT]]
+            self._calls = [parse_call(call) for call in calls[:CALLLOG_LIMIT]]
             self._calllog_time = now
 
         headset = self._collect_headset(now)
@@ -180,13 +133,7 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
             online=True,
             talking=talking,
             call_state="in_call" if talking else "idle",
-            phone={
-                "name": device.get("phoneName") or "Yealink",
-                "firmware": device.get("firmware") or "",
-                "hardware": device.get("hardware") or "",
-                "mac": device.get("mac") or "",
-                "ip": self.client.host,
-            },
+            phone=phone_info(device, self.client.host),
             accounts=accounts,
             wifi=wifi,
             headset=headset,
@@ -219,19 +166,3 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
         self._headset_cache = headset
         self._headset_time = now
         return dict(headset) if headset else None
-
-    # ------------------------------------------------------------------ helpers
-
-    @staticmethod
-    def _parse_call(call: dict[str, Any]) -> dict[str, Any]:
-        # the API's remote_name is the number, remote_display the display name
-        number = call.get("remote_name") or ""
-        return {
-            "direction": CALL_TYPES.get(str(call.get("type")), "Unknown"),
-            "name": call.get("remote_display") or number,
-            "number": number,
-            "time": call.get("datetime") or "",
-            "duration": call.get("duration") or "",
-            "local": call.get("local_name") or "",
-            "local_server": call.get("local_server") or "",
-        }

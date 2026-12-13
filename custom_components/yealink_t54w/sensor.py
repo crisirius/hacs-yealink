@@ -20,8 +20,9 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.typing import StateType
 
 from .const import DOMAIN
-from .coordinator import PhoneData, YealinkCoordinator
+from .coordinator import YealinkCoordinator
 from .entity import YealinkEntity
+from .model import PhoneData
 
 
 @dataclass(frozen=True, kw_only=True)
