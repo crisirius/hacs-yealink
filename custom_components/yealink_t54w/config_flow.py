@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import ipaddress
 import logging
-import socket
-import urllib.parse
 from typing import Any
 
 import voluptuous as vol
@@ -57,26 +55,17 @@ from .const import (
     resolve_unique_id,
 )
 from .discovery import DiscoveredPhone, scan_networks
+from .netutil import (
+    MAX_SCAN_NETWORKS,
+    fallback_networks,
+    is_virtual_adapter,
+    networks_from_address,
+    normalize_host,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
-
-MAX_SCAN_NETWORKS = 4
-
-# Interfaces that normally do not lead to a phone on the LAN.
-_VIRTUAL_ADAPTER_TOKENS = (
-    "docker",
-    "veth",
-    "virbr",
-    "br-",
-    "vmnet",
-    "vboxnet",
-    "utun",
-    "tap",
-    "tun",
-    "bridge",
-)
 
 
 def _scan_interval_selector() -> NumberSelector:
@@ -113,18 +102,30 @@ def _phone_selector(phones: list[DiscoveredPhone]) -> SelectSelector:
     )
 
 
-def _normalize_host(value: str) -> str:
-    """Accept ``PHONE_HOST``, ``https://phone/`` and similar input."""
-    host = value.strip()
-    if "://" in host:
-        parsed = urllib.parse.urlsplit(host)
-        host = parsed.hostname or host
-        try:
-            if parsed.port:
-                host = f"{host}:{parsed.port}"
-        except ValueError:
-            pass
-    return host.rstrip("/")
+def _option_fields(defaults: dict[str, Any]) -> dict[Any, Any]:
+    """Polling and feature toggles shared by setup and the options flow."""
+    return {
+        vol.Optional(
+            CONF_SCAN_INTERVAL,
+            default=defaults.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+        ): _scan_interval_selector(),
+        vol.Optional(
+            CONF_ENABLE_CALL_CONTROL,
+            default=defaults.get(CONF_ENABLE_CALL_CONTROL, True),
+        ): cv.boolean,
+        vol.Optional(
+            CONF_ENABLE_HEADSET,
+            default=defaults.get(CONF_ENABLE_HEADSET, True),
+        ): cv.boolean,
+        vol.Optional(
+            CONF_SYSLOG_PORT,
+            default=defaults.get(CONF_SYSLOG_PORT, DEFAULT_SYSLOG_PORT),
+        ): _port_selector(),
+        vol.Optional(
+            CONF_CONFIGURE_SYSLOG,
+            default=defaults.get(CONF_CONFIGURE_SYSLOG, True),
+        ): cv.boolean,
+    }
 
 
 def _settings_schema(
@@ -148,126 +149,9 @@ def _settings_schema(
             default=defaults.get(CONF_VERIFY_TLS, DEFAULT_VERIFY_TLS),
         )
     ] = cv.boolean
-    fields[
-        vol.Optional(
-            CONF_SCAN_INTERVAL,
-            default=defaults.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
-        )
-    ] = _scan_interval_selector()
-    fields[
-        vol.Optional(
-            CONF_ENABLE_CALL_CONTROL,
-            default=defaults.get(CONF_ENABLE_CALL_CONTROL, True),
-        )
-    ] = cv.boolean
-    fields[
-        vol.Optional(
-            CONF_ENABLE_HEADSET,
-            default=defaults.get(CONF_ENABLE_HEADSET, True),
-        )
-    ] = cv.boolean
-    fields[
-        vol.Optional(
-            CONF_SYSLOG_PORT,
-            default=defaults.get(CONF_SYSLOG_PORT, DEFAULT_SYSLOG_PORT),
-        )
-    ] = _port_selector()
-    fields[
-        vol.Optional(
-            CONF_CONFIGURE_SYSLOG,
-            default=defaults.get(CONF_CONFIGURE_SYSLOG, True),
-        )
-    ] = cv.boolean
+    fields.update(_option_fields(defaults))
 
     return vol.Schema(fields)
-
-
-def _is_virtual_adapter(name: str) -> bool:
-    lowered = name.lower()
-    # Loopback is called ``lo`` on Linux and ``lo0`` on macOS.  Do not use a
-    # plain substring match here, otherwise Wi-Fi names such as ``wlo1`` would
-    # be skipped as well.
-    if lowered == "lo" or (
-        lowered.startswith("lo") and lowered[2:].isdigit()
-    ):
-        return True
-    return any(token in lowered for token in _VIRTUAL_ADAPTER_TOKENS)
-
-
-def _networks_from_address(
-    address: str, prefix: int | None
-) -> list[ipaddress.IPv4Network]:
-    """Return the /24 networks worth scanning for one interface address."""
-    try:
-        ip = ipaddress.IPv4Address(address)
-    except ValueError:
-        return []
-
-    if (
-        ip.is_loopback
-        or ip.is_link_local
-        or ip.is_multicast
-        or ip.is_unspecified
-        or not ip.is_private
-    ):
-        return []
-
-    if prefix is None or not 0 <= prefix <= 32:
-        prefix = 24
-
-    if prefix < 24:
-        if (1 << (24 - prefix)) > MAX_SCAN_NETWORKS:
-            return [ipaddress.IPv4Network(f"{ip}/24", strict=False)]
-        network = ipaddress.IPv4Network(f"{ip}/{prefix}", strict=False)
-        return list(network.subnets(new_prefix=24))
-
-    return [ipaddress.IPv4Network(f"{ip}/24", strict=False)]
-
-
-def _netmask_to_prefix(netmask: str | None) -> int | None:
-    if not netmask:
-        return None
-    try:
-        return ipaddress.IPv4Network(f"0.0.0.0/{netmask}").prefixlen
-    except ValueError:
-        return None
-
-
-def _default_route_network() -> list[ipaddress.IPv4Network]:
-    """Best-effort fallback when no adapter information is available."""
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-            # A UDP connect does not send packets, it only selects a route.
-            sock.connect(("8.8.8.8", 80))
-            address = sock.getsockname()[0]
-    except OSError:
-        return []
-    return _networks_from_address(address, 24)
-
-
-def _fallback_networks() -> list[ipaddress.IPv4Network]:
-    """Read the interfaces with psutil when the network integration is absent."""
-    try:
-        import psutil
-    except ImportError:
-        return _default_route_network()
-
-    try:
-        addresses = psutil.net_if_addrs()
-    except Exception:  # noqa: BLE001 - optional dependency
-        return _default_route_network()
-
-    networks: list[ipaddress.IPv4Network] = []
-    for name, entries in addresses.items():
-        if _is_virtual_adapter(name):
-            continue
-        for entry in entries:
-            if entry.family != socket.AF_INET:
-                continue
-            prefix = _netmask_to_prefix(entry.netmask)
-            networks.extend(_networks_from_address(entry.address, prefix))
-
-    return networks or _default_route_network()
 
 
 async def _async_local_networks(
@@ -286,18 +170,18 @@ async def _async_local_networks(
     for adapter in adapters:
         if not adapter.get("enabled", True):
             continue
-        if _is_virtual_adapter(str(adapter.get("name") or "")):
+        if is_virtual_adapter(str(adapter.get("name") or "")):
             continue
         for ipv4 in adapter.get("ipv4") or []:
             networks.extend(
-                _networks_from_address(
+                networks_from_address(
                     str(ipv4.get("address") or ""),
                     ipv4.get("network_prefix"),
                 )
             )
 
     if not networks:
-        networks = await hass.async_add_executor_job(_fallback_networks)
+        networks = await hass.async_add_executor_job(fallback_networks)
 
     unique: list[ipaddress.IPv4Network] = []
     for network in networks:
@@ -331,7 +215,7 @@ class YealinkConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         if user_input is not None:
             return await self._async_validate_and_create(
-                host=_normalize_host(str(user_input[CONF_HOST])),
+                host=normalize_host(str(user_input[CONF_HOST])),
                 user_input=user_input,
                 step_id="manual",
                 include_host=True,
@@ -390,7 +274,7 @@ class YealinkConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Ask for the address when the scan did not find the phone."""
         if user_input is not None:
-            self._host = _normalize_host(str(user_input[CONF_HOST]))
+            self._host = normalize_host(str(user_input[CONF_HOST]))
             self._model = None
             return await self.async_step_credentials()
 
@@ -584,28 +468,5 @@ class YealinkOptionsFlow(OptionsFlow):
         options = entry.options if entry is not None else {}
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Optional(
-                        CONF_SCAN_INTERVAL,
-                        default=options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
-                    ): _scan_interval_selector(),
-                    vol.Optional(
-                        CONF_ENABLE_CALL_CONTROL,
-                        default=options.get(CONF_ENABLE_CALL_CONTROL, True),
-                    ): cv.boolean,
-                    vol.Optional(
-                        CONF_ENABLE_HEADSET,
-                        default=options.get(CONF_ENABLE_HEADSET, True),
-                    ): cv.boolean,
-                    vol.Optional(
-                        CONF_SYSLOG_PORT,
-                        default=options.get(CONF_SYSLOG_PORT, DEFAULT_SYSLOG_PORT),
-                    ): _port_selector(),
-                    vol.Optional(
-                        CONF_CONFIGURE_SYSLOG,
-                        default=options.get(CONF_CONFIGURE_SYSLOG, True),
-                    ): cv.boolean,
-                }
-            ),
+            data_schema=vol.Schema(_option_fields(dict(options))),
         )

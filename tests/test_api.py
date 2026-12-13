@@ -23,15 +23,40 @@ class _FakeResponse:
 
 
 class _RecordingOpener:
-    def __init__(self) -> None:
+    def __init__(
+        self, body: bytes = b'{"ret":"ok","data":{}}', status: int = 200
+    ) -> None:
         self.requests: list[object] = []
+        self._body = body
+        self._status = status
 
     def open(self, request: object, timeout: float | None = None) -> _FakeResponse:
         self.requests.append(request)
-        return _FakeResponse()
+        if self._status >= 400:
+            import urllib.error
+
+            raise urllib.error.HTTPError(
+                str(getattr(request, "full_url", "phone")),
+                self._status,
+                "error",
+                {},
+                _BytesReader(self._body),
+            )
+        return _FakeResponse(self._body)
 
 
-@pytest.mark.parametrize("method", ["reboot", "restart_web", "logout"])
+class _BytesReader:
+    def __init__(self, body: bytes) -> None:
+        self._body = body
+
+    def read(self) -> bytes:
+        return self._body
+
+    def close(self) -> None:
+        return None
+
+
+@pytest.mark.parametrize("method", ["reboot", "hangup"])
 def test_bodyless_post_commands_send_an_empty_json_body(method: str) -> None:
     client = api.Yealink("phone")
     opener = _RecordingOpener()
@@ -41,6 +66,51 @@ def test_bodyless_post_commands_send_an_empty_json_body(method: str) -> None:
 
     request = opener.requests[0]
     assert request.data == b"{}"  # type: ignore[attr-defined]
+
+
+def test_html_response_is_rejected_instead_of_reported_as_success() -> None:
+    client = api.Yealink("phone")
+    client._opener = _RecordingOpener(body=b"<html><body>login</body></html>")
+
+    with pytest.raises(api.YealinkError, match="invalid JSON"):
+        client.info(["wui.device"])
+
+
+def test_empty_response_is_still_treated_as_success() -> None:
+    client = api.Yealink("phone")
+    client._opener = _RecordingOpener(body=b"")
+
+    assert client.reboot() == {}
+
+
+def test_empty_body_with_an_error_status_is_rejected() -> None:
+    client = api.Yealink("phone")
+    client._opener = _RecordingOpener(body=b"", status=401)
+
+    with pytest.raises(api.YealinkError, match="HTTP 401"):
+        client.reboot()
+
+
+def test_non_object_json_is_rejected() -> None:
+    client = api.Yealink("phone")
+    client._opener = _RecordingOpener(body=b"[]")
+
+    with pytest.raises(api.YealinkError, match="invalid JSON"):
+        client.info(["wui.device"])
+
+
+def test_dongle_status_uses_the_dongle_endpoint() -> None:
+    client = api.Yealink("phone")
+    opener = _RecordingOpener()
+    client._opener = opener
+
+    client.dongle_status()
+
+    request = opener.requests[0]
+    assert "/api/common/donglestatus" in request.full_url  # type: ignore[attr-defined]
+    assert "type=2" in request.full_url  # type: ignore[attr-defined]
+    assert request.get_method() == "GET"  # type: ignore[attr-defined]
+    assert request.data is None  # type: ignore[attr-defined]
 
 
 def test_post_commands_send_the_csrf_token() -> None:
@@ -70,6 +140,12 @@ def test_rsa_key_handles_non_dict_error(monkeypatch: pytest.MonkeyPatch) -> None
 def test_is_auth_error_detects_expired_session() -> None:
     error = api.YealinkError("failed", error={"webStatus": "noauth"})
     assert api.is_auth_error(error)
+
+
+def test_is_auth_error_detects_http_auth_failures() -> None:
+    assert api.is_auth_error(api.YealinkError("GET /api failed: HTTP 401"))
+    assert api.is_auth_error(api.YealinkError("GET /api failed: HTTP 403"))
+    assert not api.is_auth_error(api.YealinkError("GET /api failed: HTTP 500"))
 
 
 def test_is_auth_error_ignores_other_errors() -> None:

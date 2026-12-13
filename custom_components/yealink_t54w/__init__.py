@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import logging
-import socket
-from dataclasses import dataclass
 from typing import Any
 
 import voluptuous as vol
@@ -26,16 +24,17 @@ from .const import (
     CONF_ENABLE_HEADSET,
     CONF_HOST,
     CONF_PASSWORD,
-    CONF_SYSLOG_PORT,
     CONF_USERNAME,
     CONF_VERIFY_TLS,
-    DEFAULT_SYSLOG_PORT,
     DOMAIN,
     call_control_enabled,
     is_mac,
     normalize_mac,
+    syslog_port,
 )
 from .coordinator import YealinkCoordinator
+from .netutil import local_ip_for_host
+from .runtime import YealinkRuntime
 from .syslog import SyslogReceiver, async_start_syslog
 
 _LOGGER = logging.getLogger(__name__)
@@ -66,20 +65,6 @@ SERVICE_TARGET_SCHEMA = vol.Schema(
         vol.Optional(ATTR_ENTRY_ID): cv.string,
     }
 )
-
-
-@dataclass
-class YealinkRuntime:
-    """Runtime objects for one configured phone."""
-
-    entry: ConfigEntry
-    client: Yealink
-    coordinator: YealinkCoordinator
-    syslog: SyslogReceiver | None
-    previous_syslog: dict[str, str] | None
-    dial_number: str = ""
-    local_ip: str | None = None
-    action_uri_added: bool = False
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
@@ -126,7 +111,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     previous_syslog: dict[str, str] | None = None
 
     if options.get(CONF_ENABLE_HEADSET, True):
-        port = int(options.get(CONF_SYSLOG_PORT, DEFAULT_SYSLOG_PORT))
+        port = syslog_port(options)
         syslog, _transport = await async_start_syslog(hass, port, host)
         if syslog is not None and options.get(CONF_CONFIGURE_SYSLOG, True):
             previous_syslog = await hass.async_add_executor_job(
@@ -136,7 +121,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     action_uri_ip: str | None = None
     action_uri_added = False
     if options.get(CONF_ENABLE_CALL_CONTROL, True):
-        action_uri_ip = await hass.async_add_executor_job(_local_ip, host)
+        action_uri_ip = await hass.async_add_executor_job(local_ip_for_host, host)
         try:
             action_uri_added = await hass.async_add_executor_job(
                 _ensure_action_uri, client, action_uri_ip
@@ -301,16 +286,6 @@ def _runtime_for_call(hass: HomeAssistant, call: ServiceCall) -> YealinkRuntime:
 # ------------------------------------------------------------------- phone helpers
 
 
-def _local_ip(host: str) -> str | None:
-    """Return the local address this host uses to reach the phone."""
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-            sock.connect((host, 443))
-            return sock.getsockname()[0]
-    except OSError:
-        return None
-
-
 def _ensure_action_uri(client: Yealink, ip: str | None) -> bool:
     if not ip:
         return False
@@ -325,7 +300,7 @@ def _configure_phone_syslog(
     Returns the previous values when something was changed, so they can be
     restored on unload.
     """
-    ip = _local_ip(host)
+    ip = local_ip_for_host(host)
     if not ip:
         _LOGGER.warning("Could not determine the local IP for syslog")
         return None

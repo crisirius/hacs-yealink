@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import CONF_HOST, DOMAIN, MANUFACTURER, format_mac
 from .coordinator import YealinkCoordinator
+from .model import account_by_id
 
 
 class YealinkEntity(CoordinatorEntity[YealinkCoordinator]):
@@ -50,3 +51,32 @@ class YealinkEntity(CoordinatorEntity[YealinkCoordinator]):
     @property
     def available(self) -> bool:
         return self.coordinator.last_update_success
+
+
+class YealinkAccountEntity(YealinkEntity):
+    """Base for per-SIP-account entities.
+
+    The live account is looked up on every access, so entities survive an
+    account disappearing from and returning to the phone configuration.
+    """
+
+    def __init__(
+        self,
+        coordinator: YealinkCoordinator,
+        entry: ConfigEntry,
+        account: dict[str, Any],
+        key: str,
+    ) -> None:
+        super().__init__(coordinator, entry, key)
+        self._account_id = str(account.get("id"))
+        self._attr_translation_placeholders = {
+            "account": account.get("label") or f"Line {self._account_id}"
+        }
+
+    @property
+    def _account(self) -> dict[str, Any] | None:
+        return account_by_id(self.coordinator.data.accounts, self._account_id)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._account is not None

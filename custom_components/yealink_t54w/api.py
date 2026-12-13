@@ -5,8 +5,9 @@ Login passwords are RSA-encrypted client-side (PKCS#1 v1.5, hex, prefixed
 with ``__WUI_ENC__:``).  This module reimplements that flow with the Python
 standard library only, so the integration has no extra requirements.
 
-This file is vendored from the standalone ``yealink`` toolset.  Keep the two
-in sync when changing the protocol handling.
+This file started as a copy of the standalone ``yealink`` toolset and was
+trimmed to the endpoints the integration actually uses.  Keep the protocol
+handling (RSA login, CSRF token, request framing) in sync with that toolset.
 """
 
 from __future__ import annotations
@@ -31,7 +32,13 @@ class YealinkError(RuntimeError):
 
 def is_auth_error(exc: YealinkError) -> bool:
     """Return True when the phone reports an expired/invalid session."""
-    return isinstance(exc.error, dict) and exc.error.get("webStatus") == "noauth"
+    if isinstance(exc.error, dict) and exc.error.get("webStatus") == "noauth":
+        return True
+    # Some endpoints answer with an empty 401/403 body instead of the
+    # ``webStatus`` JSON.  Treat those as expired sessions as well, so the
+    # coordinator retries the login once before giving up.
+    message = str(exc)
+    return "HTTP 401" in message or "HTTP 403" in message
 
 
 def is_wrong_password(exc: YealinkError) -> bool:
@@ -150,9 +157,23 @@ class Yealink:
         try:
             payload = json.loads(raw)
         except json.JSONDecodeError:
-            if status >= 400:
-                raise YealinkError(f"{method} {path} failed: HTTP {status}") from None
-            return {"ret": "ok", "data": raw}
+            # Some endpoints answer with an empty body on success.  Anything
+            # else (an HTML login page, a proxy error page) must not be
+            # mistaken for a successful JSON response.
+            if not raw.strip() and status < 400:
+                return {}
+            if not raw.strip():
+                raise YealinkError(
+                    f"{method} {path} failed: HTTP {status}"
+                ) from None
+            raise YealinkError(
+                f"{method} {path} failed: invalid JSON response (HTTP {status})"
+            ) from None
+
+        if not isinstance(payload, dict):
+            raise YealinkError(
+                f"{method} {path} failed: invalid JSON response (HTTP {status})"
+            )
 
         ret = payload.get("ret")
         if ret in ("ok", "true", True):
@@ -218,19 +239,6 @@ class Yealink:
             return
         self.csrf_token = data.get("wui.common.token") or None
 
-    def logout(self) -> dict:
-        return self.post("/api/auth/logout", {})
-
-    def user(self) -> dict:
-        return self.get("/api/auth/user")
-
-    def is_logged_in(self) -> bool:
-        try:
-            self.user()
-            return True
-        except YealinkError:
-            return False
-
     # --------------------------------------------------------------- read API
 
     def info(self, idlist: list[str] | None = None) -> dict:
@@ -241,16 +249,7 @@ class Yealink:
         includes the password-related ``wui.common`` fields.
         """
         data = self.post("/api/common/info", {"idlist": idlist or ["wui.device"]})
-        if not self.csrf_token:
-            self.csrf_token = data.get("wui.common.token") or None
         return data
-
-    def talking(self) -> bool:
-        """True while the phone is in a call."""
-        return bool(self.get("/api/common/info/status/talking"))
-
-    def accounts(self) -> dict:
-        return self.get("/api/account/list")
 
     def account_status(self) -> dict:
         return self.get("/api/account/status")
@@ -261,17 +260,12 @@ class Yealink:
     def calllog(self) -> dict:
         return self.get("/api/contacts/calllog")
 
-    def contacts(self) -> dict:
-        return self.get("/api/contacts/localcontacts")
-
-    def wifi(self) -> dict:
-        return self.get("/api/network/wifi")
-
     def wifi_status(self) -> dict:
         return self.get("/api/device/wifiinfo")
 
-    def dsskeys(self) -> dict:
-        return self.get("/api/dsskey/info")
+    def dongle_status(self) -> dict:
+        """Ask the phone to emit its Bluetooth dongle state via syslog."""
+        return self.get("/api/common/donglestatus?type=2")
 
     # ------------------------------------------------------------ config (inner)
 
@@ -323,13 +317,6 @@ class Yealink:
         )
         return True
 
-    def status(self) -> dict:
-        """Unaggregated status blob (works without login)."""
-        try:
-            return self.get("/api/common/webstatus?noAutoJump=true")
-        except YealinkError as exc:
-            return exc.error or {}
-
     # -------------------------------------------------------------- call control
 
     #: dial type masks used by the web UI
@@ -359,6 +346,3 @@ class Yealink:
 
     def reboot(self) -> dict:
         return self.post("/api/system/reboot", {})
-
-    def restart_web(self) -> dict:
-        return self.post("/api/service/restart/web", {})
