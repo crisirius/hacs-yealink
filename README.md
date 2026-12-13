@@ -1,9 +1,20 @@
 # Yealink T5x Phone für Home Assistant
 
-Lokale Home-Assistant-Integration für Yealink-T5x-Telefone (getestet mit
-**T54W**, Firmware `96.87.0.15`). Sie spricht die inoffizielle Web-API des
-Telefons direkt an – ohne Cloud, ohne MQTT-Broker und ohne zusätzlichen
-Monitor-Prozess.
+**English** – Local Home Assistant integration for Yealink T5x phones (tested
+with the **T54W**, firmware `96.87.0.15`). It talks directly to the phone's
+unofficial web API: no cloud, no MQTT broker and no separate monitor process.
+It provides online and talking state, firmware/MAC/IP data, Wi-Fi, SIP line
+registration, the latest call, optional Bluetooth headset detection over
+syslog, and call control (dial, hang up, reboot) through buttons, services and
+a text entity.
+
+**Deutsch** – Lokale Home-Assistant-Integration für Yealink-T5x-Telefone
+(getestet mit dem **T54W**, Firmware `96.87.0.15`). Sie spricht die
+inoffizielle Web-API des Telefons direkt an: ohne Cloud, ohne MQTT-Broker und
+ohne zusätzlichen Monitor-Prozess. Sie liefert Online- und Gesprächsstatus,
+Firmware-/MAC-/IP-Daten, WLAN, SIP-Leitungsregistrierung, den letzten Anruf,
+optionale Bluetooth-Headset-Erkennung per Syslog sowie Anrufsteuerung
+(wählen, auflegen, neustarten) über Buttons, Services und eine Text-Entity.
 
 ## Funktionen
 
@@ -320,7 +331,7 @@ HACS erkennt Updates über GitHub-Releases. Vor dem Push die Version in
 und ein Release anlegen:
 
 ```bash
-git tag v1.2.0
+git tag v1.3.0
 git push origin main --tags
 ```
 
