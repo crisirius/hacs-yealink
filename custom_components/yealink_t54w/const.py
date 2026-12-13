@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any, Final
 
 DOMAIN: Final = "yealink_t54w"
@@ -18,6 +18,10 @@ CONF_ENABLE_CALL_CONTROL: Final = "enable_call_control"
 CONF_ENABLE_HEADSET: Final = "enable_headset"
 CONF_SYSLOG_PORT: Final = "syslog_port"
 CONF_CONFIGURE_SYSLOG: Final = "configure_syslog"
+
+# MACs a phone is known by.  One phone reports a different MAC per interface,
+# so DHCP discovery can announce one the entry was never created with.
+CONF_KNOWN_MACS: Final = "known_macs"
 
 DEFAULT_SCAN_INTERVAL: Final = 30
 DEFAULT_SYSLOG_PORT: Final = 5514
@@ -125,6 +129,68 @@ def resolve_unique_id(
         if is_mac(normalized_dhcp):
             return normalized_dhcp
     return host.lower()
+
+
+def known_macs(unique_id: str | None, data: Mapping[str, Any]) -> set[str]:
+    """Return every normalised MAC that identifies one entry."""
+    values: list[Any] = []
+    if unique_id:
+        values.append(unique_id)
+    stored = data.get(CONF_KNOWN_MACS)
+    if isinstance(stored, str):
+        values.append(stored)
+    elif isinstance(stored, Iterable):
+        values.extend(stored)
+    macs: set[str] = set()
+    for value in values:
+        if not isinstance(value, str):
+            continue
+        normalized = normalize_mac(value)
+        if is_mac(normalized):
+            macs.add(normalized)
+    return macs
+
+
+def discovery_target(
+    mac: str,
+    host: str,
+    candidates: Iterable[tuple[str | None, Mapping[str, Any]]],
+) -> int | None:
+    """Return the index of the entry that already represents this phone.
+
+    ``candidates`` holds ``(unique_id, entry_data)`` pairs for the existing
+    entries.  An entry matches when it already knows ``mac``; a phone reports a
+    different MAC per interface, so DHCP can announce one the entry has never
+    seen.  In that case the first entry configured for the same ``host`` wins,
+    which is then remembered through :func:`with_known_mac`.
+    """
+    normalized = normalize_mac(mac)
+    wanted_host = host.strip().lower()
+    host_match: int | None = None
+    for index, (unique_id, data) in enumerate(candidates):
+        if is_mac(normalized) and normalized in known_macs(unique_id, data):
+            return index
+        if host_match is None:
+            configured = data.get(CONF_HOST)
+            if (
+                isinstance(configured, str)
+                and configured.strip().lower() == wanted_host
+            ):
+                host_match = index
+    return host_match
+
+
+def with_known_mac(data: Mapping[str, Any], host: str, mac: str) -> dict[str, Any]:
+    """Return entry data that follows ``host`` and remembers ``mac``."""
+    updated = dict(data)
+    updated[CONF_HOST] = host
+    normalized = normalize_mac(mac)
+    if not is_mac(normalized):
+        return updated
+    macs = known_macs(None, updated)
+    macs.add(normalized)
+    updated[CONF_KNOWN_MACS] = sorted(macs)
+    return updated
 
 
 def trans_account_status(code: Any) -> str:

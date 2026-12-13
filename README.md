@@ -267,6 +267,7 @@ wird **nicht mehr benötigt** und läuft nicht mehr.
 | `cannot_connect` | IP/Port prüfen, HTTPS am Telefon aktiv, LAN erreichbar |
 | Netzwerksuche findet nichts | anderes Subnetz, Docker-Bridge oder Firewall; IP manuell eintragen |
 | Telefon wird nicht per DHCP erkannt | DHCP-Integration aktiv? MAC im Router sichtbar? Sonst Telefon manuell hinzufügen |
+| Telefon wird trotz Eintrag erneut als neu erkannt | Das Telefon meldet pro Schnittstelle eine andere MAC (z. B. LAN und WLAN). Die Integration erkennt es über die bereits bekannten MACs oder die IP wieder; die Meldung lässt sich gefahrlos ignorieren |
 | Dial endet mit `ret: failed` | Action-URI-Allowlist prüfen (siehe oben) |
 | Headset-Entities fehlen | Syslog deaktiviert, Port belegt oder UDP blockiert |
 | Headset bleibt „unbekannt“ | Telefon sendet kein Syslog an HA; Port/Firewall prüfen |
@@ -333,7 +334,7 @@ HACS erkennt Updates über GitHub-Releases. Vor dem Push die Version in
 und ein Release anlegen:
 
 ```bash
-git tag v1.3.0
+git tag v1.3.1
 git push origin main --tags
 ```
 

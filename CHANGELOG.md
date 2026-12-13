@@ -6,6 +6,24 @@ same release.
 Alle wesentlichen Änderungen, neueste zuerst. Beide Sprachen beschreiben
 dasselbe Release.
 
+## 1.3.1 – 2026-12-13
+
+**English**
+
+- DHCP discovery recognises a phone that is already configured even when the
+  announcement carries a different interface MAC. The flow matches the entry by
+  its known MACs or by its host, remembers the new MAC and aborts instead of
+  offering a duplicate
+- Troubleshooting: documented why a phone can be discovered again
+
+**Deutsch**
+
+- Die DHCP-Discovery erkennt ein bereits eingerichtetes Telefon auch dann, wenn
+  die Ansage eine andere Interface-MAC enthält. Der Flow gleicht über die
+  bekannten MACs oder den Host ab, merkt sich die neue MAC und bricht ab, statt
+  ein Duplikat anzubieten
+- Fehlersuche: dokumentiert, warum ein Telefon erneut erkannt werden kann
+
 ## 1.3.0 – 2026-12-13
 
 **English**

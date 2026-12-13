@@ -51,8 +51,10 @@ from .const import (
     MAX_SYSLOG_PORT,
     MIN_SCAN_INTERVAL,
     MIN_SYSLOG_PORT,
+    discovery_target,
     normalize_mac,
     resolve_unique_id,
+    with_known_mac,
 )
 from .discovery import DiscoveredPhone, scan_networks
 from .netutil import (
@@ -291,6 +293,20 @@ class YealinkConfigFlow(ConfigFlow, domain=DOMAIN):
         mac = normalize_mac(discovery_info.macaddress)
         await self.async_set_unique_id(mac)
         self._abort_if_unique_id_configured(updates={CONF_HOST: host})
+
+        # A phone reports a different MAC per interface, so the announcement can
+        # carry a MAC the entry was never created with.  Recognise that phone by
+        # its other MACs or by its host instead of offering it as a new device.
+        entries = self._async_current_entries()
+        target = discovery_target(
+            mac, host, [(entry.unique_id, entry.data) for entry in entries]
+        )
+        if target is not None:
+            entry = entries[target]
+            self.hass.config_entries.async_update_entry(
+                entry, data=with_known_mac(entry.data, host, mac)
+            )
+            return self.async_abort(reason="already_configured")
 
         self.context["title_placeholders"] = {"name": host}
         self._host = host

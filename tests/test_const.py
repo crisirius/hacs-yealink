@@ -81,3 +81,76 @@ def test_syslog_port_clamps_to_the_valid_range() -> None:
     assert const.syslog_port({"syslog_port": 80}) == const.MIN_SYSLOG_PORT
     assert const.syslog_port({"syslog_port": 70000}) == const.MAX_SYSLOG_PORT
     assert const.syslog_port({"syslog_port": "5515"}) == 5515
+
+
+def test_known_macs_merges_the_unique_id_and_the_stored_values() -> None:
+    macs = const.known_macs(
+        "80:5E:0C:DE:42:1B", {"known_macs": ["80-5E-0C-E0-FB-73"]}
+    )
+    assert macs == {"805e0cde421b", "805e0ce0fb73"}
+
+
+def test_known_macs_ignores_values_that_are_not_macs() -> None:
+    assert const.known_macs("172.20.1.130", {"known_macs": ["junk", 42]}) == set()
+
+
+def test_known_macs_handles_missing_stored_values() -> None:
+    assert const.known_macs(None, {}) == set()
+
+
+def test_discovery_target_matches_the_entry_mac_regardless_of_the_host() -> None:
+    entries = [("805e0cde421b", {"host": "172.20.1.130"})]
+    assert const.discovery_target("80:5E:0C:DE:42:1B", "172.20.1.140", entries) == 0
+
+
+def test_discovery_target_falls_back_to_the_host() -> None:
+    entries = [("805e0cde421b", {"host": "172.20.1.130"})]
+    assert const.discovery_target("80:5E:0C:E0:FB:73", "172.20.1.130", entries) == 0
+
+
+def test_discovery_target_uses_a_learned_mac_after_an_ip_change() -> None:
+    entries = [
+        ("805e0cde421b", {"host": "172.20.1.130", "known_macs": ["805e0ce0fb73"]})
+    ]
+    assert const.discovery_target("80:5E:0C:E0:FB:73", "172.20.1.140", entries) == 0
+
+
+def test_discovery_target_prefers_a_mac_match_over_a_host_match() -> None:
+    entries = [
+        ("805e0cde421b", {"host": "172.20.1.130"}),
+        ("aabbccddeeff", {"host": "172.20.1.140"}),
+    ]
+    assert const.discovery_target("80:5E:0C:DE:42:1B", "172.20.1.140", entries) == 0
+
+
+def test_discovery_target_returns_none_for_a_second_phone() -> None:
+    entries = [("805e0cde421b", {"host": "172.20.1.130"})]
+    assert const.discovery_target("24:9A:D8:12:34:56", "172.20.1.131", entries) is None
+
+
+def test_discovery_target_ignores_the_host_case() -> None:
+    entries = [("phone.local", {"host": "PHONE.local"})]
+    assert const.discovery_target("24:9A:D8:12:34:56", "phone.local", entries) == 0
+
+
+def test_with_known_mac_records_the_mac_and_updates_the_host() -> None:
+    updated = const.with_known_mac(
+        {"host": "172.20.1.130", "username": "admin"},
+        "172.20.1.140",
+        "80:5E:0C:E0:FB:73",
+    )
+    assert updated["host"] == "172.20.1.140"
+    assert updated["known_macs"] == ["805e0ce0fb73"]
+    assert updated["username"] == "admin"
+
+
+def test_with_known_mac_does_not_duplicate_a_stored_mac() -> None:
+    data = {"host": "172.20.1.130", "known_macs": ["805e0ce0fb73"]}
+    updated = const.with_known_mac(data, "172.20.1.130", "80-5E-0C-E0-FB-73")
+    assert updated["known_macs"] == ["805e0ce0fb73"]
+
+
+def test_with_known_mac_skips_values_that_are_not_macs() -> None:
+    updated = const.with_known_mac({"host": "172.20.1.130"}, "172.20.1.130", "junk")
+    assert "known_macs" not in updated
+    assert updated["host"] == "172.20.1.130"
