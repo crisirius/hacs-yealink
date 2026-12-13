@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
 from typing import Any
 
 import voluptuous as vol
@@ -35,6 +34,7 @@ from .const import (
 )
 from .coordinator import YealinkCoordinator
 from .netutil import local_ip_for_host
+from .runtime import YealinkRuntime
 from .syslog import SyslogReceiver, async_start_syslog
 
 _LOGGER = logging.getLogger(__name__)
@@ -65,20 +65,6 @@ SERVICE_TARGET_SCHEMA = vol.Schema(
         vol.Optional(ATTR_ENTRY_ID): cv.string,
     }
 )
-
-
-@dataclass
-class YealinkRuntime:
-    """Runtime objects for one configured phone."""
-
-    entry: ConfigEntry
-    client: Yealink
-    coordinator: YealinkCoordinator
-    syslog: SyslogReceiver | None
-    previous_syslog: dict[str, str] | None
-    dial_number: str = ""
-    local_ip: str | None = None
-    action_uri_added: bool = False
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:

@@ -21,8 +21,8 @@ from homeassistant.helpers.typing import StateType
 
 from .const import DOMAIN
 from .coordinator import YealinkCoordinator
-from .entity import YealinkEntity
-from .model import PhoneData
+from .entity import YealinkAccountEntity, YealinkEntity
+from .model import PhoneData, new_accounts
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -100,15 +100,34 @@ async def async_setup_entry(
     ]
     entities.append(LastCallSensor(coordinator, entry))
 
-    for account in coordinator.data.accounts:
-        entities.append(AccountStatusSensor(coordinator, entry, account))
-        entities.append(AccountNumberSensor(coordinator, entry, account))
-
     if runtime.syslog is not None:
         entities.append(YealinkSensor(coordinator, entry, HEADSET_NAME))
         entities.append(YealinkSensor(coordinator, entry, HEADSET_MAC))
 
     async_add_entities(entities)
+
+    # Accounts can appear after setup (a line is added on the phone).  Track the
+    # ones that already have entities and add the rest on later updates.
+    known_accounts: set[str] = set()
+
+    def add_new_accounts() -> None:
+        fresh = new_accounts(coordinator.data.accounts, known_accounts)
+        if not fresh:
+            return
+        known_accounts.update(str(account.get("id")) for account in fresh)
+        async_add_entities(
+            [
+                entity
+                for account in fresh
+                for entity in (
+                    AccountStatusSensor(coordinator, entry, account),
+                    AccountNumberSensor(coordinator, entry, account),
+                )
+            ]
+        )
+
+    add_new_accounts()
+    entry.async_on_unload(coordinator.async_add_listener(add_new_accounts))
 
 
 class YealinkSensor(YealinkEntity, SensorEntity):
@@ -162,7 +181,7 @@ class LastCallSensor(YealinkEntity, SensorEntity):
         }
 
 
-class _AccountSensor(YealinkEntity, SensorEntity):
+class _AccountSensor(YealinkAccountEntity, SensorEntity):
     """Base class for per-account sensors."""
 
     _attr_icon = "mdi:account-voice"
@@ -174,22 +193,7 @@ class _AccountSensor(YealinkEntity, SensorEntity):
         account: dict[str, Any],
         key: str,
     ) -> None:
-        super().__init__(coordinator, entry, key)
-        self._account_id = str(account.get("id"))
-        self._attr_translation_placeholders = {
-            "account": account.get("label") or f"Line {self._account_id}"
-        }
-
-    @property
-    def _account(self) -> dict[str, Any] | None:
-        for account in self.coordinator.data.accounts:
-            if str(account.get("id")) == self._account_id:
-                return account
-        return None
-
-    @property
-    def available(self) -> bool:
-        return super().available and self._account is not None
+        super().__init__(coordinator, entry, account, key)
 
 
 class AccountStatusSensor(_AccountSensor):

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from homeassistant.components.text import TextEntity, TextMode
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -14,6 +12,7 @@ from .api import YealinkError
 from .const import DOMAIN, call_control_enabled
 from .coordinator import YealinkCoordinator
 from .entity import YealinkEntity
+from .runtime import YealinkRuntime
 
 
 async def async_setup_entry(
@@ -45,7 +44,9 @@ class YealinkDialTextEntity(YealinkEntity, TextEntity):
 
     @property
     def native_value(self) -> str | None:
-        runtime: Any = self.coordinator.hass.data[DOMAIN][self._entry.entry_id]
+        runtime: YealinkRuntime = self.coordinator.hass.data[DOMAIN][
+            self._entry.entry_id
+        ]
         value = (runtime.dial_number or "").strip()
         return value or None
 
@@ -54,10 +55,14 @@ class YealinkDialTextEntity(YealinkEntity, TextEntity):
         number = (value or "").strip()
         if not number:
             raise HomeAssistantError("The dial number must not be empty")
-        runtime: Any = self.coordinator.hass.data[DOMAIN][self._entry.entry_id]
-        runtime.dial_number = number
+        runtime: YealinkRuntime = self.coordinator.hass.data[DOMAIN][
+            self._entry.entry_id
+        ]
         try:
             await self.hass.async_add_executor_job(runtime.client.dial, number, "Auto")
         except YealinkError as exc:
             raise HomeAssistantError(f"Phone dial failed: {exc}") from exc
+        # Only show the number once the phone accepted the call, otherwise a
+        # failed dial would leave a misleading value in the entity.
+        runtime.dial_number = number
         await runtime.coordinator.async_request_refresh()

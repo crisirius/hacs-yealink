@@ -14,7 +14,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
 from .coordinator import YealinkCoordinator
-from .entity import YealinkEntity
+from .entity import YealinkAccountEntity, YealinkEntity
+from .model import new_accounts
 
 
 async def async_setup_entry(
@@ -29,13 +30,28 @@ async def async_setup_entry(
         OnlineBinarySensor(coordinator, entry),
         TalkingBinarySensor(coordinator, entry),
     ]
-    for account in coordinator.data.accounts:
-        entities.append(AccountRegisteredBinarySensor(coordinator, entry, account))
 
     if runtime.syslog is not None:
         entities.append(HeadsetConnectedBinarySensor(coordinator, entry))
 
     async_add_entities(entities)
+
+    known_accounts: set[str] = set()
+
+    def add_new_accounts() -> None:
+        fresh = new_accounts(coordinator.data.accounts, known_accounts)
+        if not fresh:
+            return
+        known_accounts.update(str(account.get("id")) for account in fresh)
+        async_add_entities(
+            [
+                AccountRegisteredBinarySensor(coordinator, entry, account)
+                for account in fresh
+            ]
+        )
+
+    add_new_accounts()
+    entry.async_on_unload(coordinator.async_add_listener(add_new_accounts))
 
 
 class OnlineBinarySensor(YealinkEntity, BinarySensorEntity):
@@ -72,7 +88,7 @@ class TalkingBinarySensor(YealinkEntity, BinarySensorEntity):
         return self.coordinator.data.talking
 
 
-class AccountRegisteredBinarySensor(YealinkEntity, BinarySensorEntity):
+class AccountRegisteredBinarySensor(YealinkAccountEntity, BinarySensorEntity):
     """Whether one SIP account is registered."""
 
     _attr_translation_key = "account_registered"
@@ -88,23 +104,9 @@ class AccountRegisteredBinarySensor(YealinkEntity, BinarySensorEntity):
         super().__init__(
             coordinator,
             entry,
+            account,
             f"account_{account.get('id')}_registered",
         )
-        self._account_id = str(account.get("id"))
-        self._attr_translation_placeholders = {
-            "account": account.get("label") or f"Line {self._account_id}"
-        }
-
-    @property
-    def _account(self) -> dict[str, Any] | None:
-        for account in self.coordinator.data.accounts:
-            if str(account.get("id")) == self._account_id:
-                return account
-        return None
-
-    @property
-    def available(self) -> bool:
-        return super().available and self._account is not None
 
     @property
     def is_on(self) -> bool:

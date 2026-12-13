@@ -121,8 +121,9 @@ Gerätenamen abgeleitet, z. B. `sensor.yealink_t54w_firmware`.
 | Anrufnummer | Text | Rufnummer zum Anruf – **Setzen löst automatisch einen Anruf aus** (z. B. `+491701234567`, führende Nullen möglich) |
 
 Die Leitungs-Entities werden beim Einrichten aus den aktuell konfigurierten
-Accounts erzeugt. Kommt später ein Account hinzu, hilft ein Neuladen des
-Eintrags (Integration neu laden).
+Accounts erzeugt. Kommt später ein Account hinzu, legt die Integration die
+zugehörigen Entities beim nächsten Poll selbst an – ein Neuladen ist nicht
+nötig.
 
 ## Services
 
@@ -164,6 +165,10 @@ control bt dongle[1][Yealink T54W][...] dev[Jabra Evolve 65 SE][50:C2:75:12:7A:8
 Der integrierte UDP-Listener wertet diese Zeile aus.
 
 - Standardport **5514** (Ports < 1024 brauchen root).
+- **Mehrere Telefone:** Jedes Telefon braucht einen eigenen UDP-Port
+  (`5514`, `5515`, …). Ist ein Port bereits belegt, bleibt die
+  Headset-Erkennung des zweiten Telefons aus (Warnung im Log); die übrigen
+  Entities funktionieren weiter.
 - Mit **Telefon-Syslog umstellen** trägt die Integration die LAN-IP von Home
   Assistant und den Port unter **Diagnosis → Settings → Syslog** ein. Beim
   Entladen/Entfernen des Eintrags werden die vorherigen Werte
@@ -198,8 +203,9 @@ IP manuell im Telefon-Webinterface eintragen.
   `.storage/core.config_entries`) und nie geloggt. Es ist das
   Telefon-**Admin**-Passwort, also voller Zugriff auf das Webinterface.
 - **Syslog:** Der UDP-Listener akzeptiert nur Pakete der konfigurierten
-  Telefon-IP, damit Fremde keinen Headset-Status vortäuschen können. Syslog ist
-  unverschlüsselt (UDP).
+  Telefon-IP, damit benachbarte Geräte keinen Headset-Status melden. Da
+  UDP-Quelladressen im LAN fälschbar sind, ist das eine Plausibilitätsprüfung,
+  keine kryptografische Authentifizierung. Syslog ist unverschlüsselt (UDP).
 - **Action-URI-Allowlist:** Die HA-IP wird beim Einrichten eingetragen und beim
   Entladen wieder entfernt. Eine vorhandene `any`-Regel bleibt unberührt.
 - **Angriffsfläche:** Wer Home Assistant übernimmt, hat auch das
@@ -217,6 +223,12 @@ IP manuell im Telefon-Webinterface eintragen.
 - Die Anrufliste wird nur als „letzter Anruf“ exportiert (v0.1).
 - Die Netzwerksuche erreicht nur direkt angeschlossene private Netze; sie
   durchsucht keine fremden Subnetze und keine öffentlichen Adressen.
+- Die Integration unterstützt ausschließlich **IPv4**. IPv6-Adressen werden
+  weder bei der Einrichtung noch bei der Netzwerksuche oder beim Syslog-Bind
+  verwendet.
+- Der Sensor **IP-Adresse** zeigt den konfigurierten Host, nicht zwingend die
+  vom Telefon gemeldete Adresse. Bei einem Hostnamen-Eintrag steht dort also
+  der Hostname.
 - Das Telefon nutzt standardmäßig ein selbstsigniertes TLS-Zertifikat.
   Zertifikatsprüfung daher nur aktivieren, wenn das Zertifikat bekannt ist.
 - Nach einem Werksreset oder Passwortwechsel meldet sich die Integration über
@@ -271,6 +283,9 @@ custom_components/yealink_t54w/
 ├── discovery.py       Netzwerksuche nach Yealink-Telefonen
 ├── entity.py          gemeinsame Gerätezuordnung
 ├── manifest.json
+├── model.py           reine Antwort-Abbildung (ohne Home Assistant)
+├── netutil.py         Netzwerk-Helfer (ohne Home Assistant)
+├── runtime.py         Laufzeitobjekte eines Eintrags
 ├── sensor.py          Status, Gerät, WLAN, Anrufliste, Headset
 ├── services.yaml
 ├── strings.json

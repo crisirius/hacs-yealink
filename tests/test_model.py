@@ -116,3 +116,19 @@ def test_phone_info_uses_defaults_and_the_configured_host() -> None:
     assert info["name"] == "Desk"
     assert info["firmware"] == "96.87.0.15"
     assert info["mac"] == "80:5E:C0:00:00:01"
+
+
+def test_account_by_id_matches_by_string_id_and_handles_missing() -> None:
+    accounts = [{"id": "1", "number": "100"}, {"id": 2, "number": "200"}]
+
+    assert model.account_by_id(accounts, "2") == {"id": 2, "number": "200"}
+    assert model.account_by_id(accounts, 1) == {"id": "1", "number": "100"}
+    assert model.account_by_id(accounts, "9") is None
+
+
+def test_new_accounts_returns_only_ids_not_seen_before() -> None:
+    accounts = [{"id": "1"}, {"id": "2"}, {"id": "2"}]
+
+    assert model.new_accounts(accounts, set()) == [{"id": "1"}, {"id": "2"}]
+    assert model.new_accounts(accounts, {"1"}) == [{"id": "2"}]
+    assert model.new_accounts(accounts, {"1", "2"}) == []

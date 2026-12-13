@@ -92,3 +92,28 @@ def phone_info(device: dict[str, Any], host: str) -> dict[str, Any]:
         "mac": device.get("mac") or "",
         "ip": host,
     }
+
+
+def account_by_id(
+    accounts: list[dict[str, Any]], account_id: Any
+) -> dict[str, Any] | None:
+    """Return the account with this ID, comparing IDs as strings."""
+    wanted = str(account_id)
+    for account in accounts:
+        if str(account.get("id")) == wanted:
+            return account
+    return None
+
+
+def new_accounts(
+    accounts: list[dict[str, Any]], seen: set[str]
+) -> list[dict[str, Any]]:
+    """Return the accounts that do not have entities yet."""
+    fresh: list[dict[str, Any]] = []
+    for account in accounts:
+        account_id = str(account.get("id"))
+        if account_id in seen:
+            continue
+        seen = seen | {account_id}
+        fresh.append(account)
+    return fresh
