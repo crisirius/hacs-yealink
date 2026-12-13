@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import socket
 from dataclasses import dataclass
 from typing import Any
 
@@ -36,6 +35,7 @@ from .const import (
     normalize_mac,
 )
 from .coordinator import YealinkCoordinator
+from .netutil import local_ip_for_host
 from .syslog import SyslogReceiver, async_start_syslog
 
 _LOGGER = logging.getLogger(__name__)
@@ -136,7 +136,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     action_uri_ip: str | None = None
     action_uri_added = False
     if options.get(CONF_ENABLE_CALL_CONTROL, True):
-        action_uri_ip = await hass.async_add_executor_job(_local_ip, host)
+        action_uri_ip = await hass.async_add_executor_job(local_ip_for_host, host)
         try:
             action_uri_added = await hass.async_add_executor_job(
                 _ensure_action_uri, client, action_uri_ip
@@ -301,16 +301,6 @@ def _runtime_for_call(hass: HomeAssistant, call: ServiceCall) -> YealinkRuntime:
 # ------------------------------------------------------------------- phone helpers
 
 
-def _local_ip(host: str) -> str | None:
-    """Return the local address this host uses to reach the phone."""
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-            sock.connect((host, 443))
-            return sock.getsockname()[0]
-    except OSError:
-        return None
-
-
 def _ensure_action_uri(client: Yealink, ip: str | None) -> bool:
     if not ip:
         return False
@@ -325,7 +315,7 @@ def _configure_phone_syslog(
     Returns the previous values when something was changed, so they can be
     restored on unload.
     """
-    ip = _local_ip(host)
+    ip = local_ip_for_host(host)
     if not ip:
         _LOGGER.warning("Could not determine the local IP for syslog")
         return None
