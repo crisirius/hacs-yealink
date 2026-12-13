@@ -335,6 +335,11 @@ git tag v1.3.0
 git push origin main --tags
 ```
 
+## Changelog
+
+Die Versionshistorie steht in [CHANGELOG.md](CHANGELOG.md) und in den
+[GitHub-Releases](https://github.com/crisirius/hacs-yealink/releases).
+
 ## Lizenz
 
 MIT – siehe [LICENSE](LICENSE).

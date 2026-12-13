@@ -1,0 +1,127 @@
+# Changelog / Änderungen
+
+All notable changes to this project, newest first. Both languages describe the
+same release.
+
+Alle wesentlichen Änderungen, neueste zuerst. Beide Sprachen beschreiben
+dasselbe Release.
+
+## 1.3.0 – 2026-12-13
+
+**English**
+
+- Bump the integration version from 1.2.0 to 1.3.0
+- Add an English project description to the README next to the German one
+- Release example now uses the `v1.3.0` tag
+
+**Deutsch**
+
+- Integrationsversion von 1.2.0 auf 1.3.0 angehoben
+- Englische Projektbeschreibung in der README neben der deutschen ergänzt
+- Release-Beispiel verwendet nun den Tag `v1.3.0`
+
+## 1.2.0 – 2026-12-13
+
+**English**
+
+- API: reject non-JSON responses, drop unused endpoints, read the dongle status
+  via `GET`, treat 401/403 as authentication errors
+- Networking: shared stdlib helpers in `netutil.py` for setup, options and
+  discovery
+- Mapping: pure response mapping in `model.py` (`PhoneData`, `account_by_id`,
+  `new_accounts`) without Home Assistant imports
+- Options: clamp stored values to the schema range and reuse one options field
+  definition
+- Entities: create account entities dynamically, share one base class and
+  report an honest dial state
+- Diagnostics: redacted diagnostics download for issue reports
+- Runtime: `YealinkRuntime` dataclass for setup data
+- Quality: ruff bugbear rules enabled, test suite grown from 40 to 75
+  stdlib-only tests
+
+**Deutsch**
+
+- API: Nicht-JSON-Antworten ablehnen, ungenutzte Endpunkte entfernen,
+  Dongle-Status per `GET` lesen, 401/403 als Authentifizierungsfehler behandeln
+- Netzwerk: gemeinsame stdlib-Helfer in `netutil.py` für Setup, Optionen und
+  Discovery
+- Mapping: reines Response-Mapping in `model.py` (`PhoneData`, `account_by_id`,
+  `new_accounts`) ohne Home-Assistant-Importe
+- Optionen: gespeicherte Werte auf den Schema-Bereich begrenzen und eine
+  gemeinsame Options-Definition nutzen
+- Entities: Account-Entities dynamisch anlegen, gemeinsame Basisklasse und
+  ehrlicher Wählstatus
+- Diagnostics: redigierter Diagnose-Download für Fehlerberichte
+- Runtime: `YealinkRuntime`-Dataclass für die Setup-Daten
+- Qualität: Ruff-Bugbear-Regeln aktiviert, Tests von 40 auf 75 reine
+  stdlib-Tests erweitert
+
+## 1.1.0 – 2026-11-11
+
+**English**
+
+- DHCP discovery: separator-free OUI matchers (`249AD8*`, `44DBD2*`, …) so Home
+  Assistant can match Yealink phones; new MAC helpers in `const.py`
+- `enable_call_control` now really gates the hangup button, the dial entity and
+  the `dial`/`hangup` services; `reboot` stays independent
+- Hardening: CSRF-protected `{}` bodies for reboot/logout/restart, defensive
+  RSA and Wi-Fi signal parsing, one SSL context per network scan
+- Tests and CI: 40 stdlib-only tests, `pyproject.toml`, `requirements_test.txt`
+  and a GitHub Actions workflow for Python 3.12 and 3.13
+
+**Deutsch**
+
+- DHCP-Discovery: trennzeichenfreie OUI-Matcher (`249AD8*`, `44DBD2*`, …),
+  damit Home Assistant Yealink-Telefone findet; neue MAC-Helfer in `const.py`
+- `enable_call_control` steuert jetzt wirklich Hangup-Button, Dial-Entity und die
+  Services `dial`/`hangup`; `reboot` bleibt unabhängig
+- Härtung: CSRF-geschützte `{}`-Bodies für Reboot/Logout/Restart, defensives
+  Parsen von RSA und WLAN-Signal, ein SSL-Kontext pro Netzwerkscan
+- Tests und CI: 40 reine stdlib-Tests, `pyproject.toml`, `requirements_test.txt`
+  und ein GitHub-Actions-Workflow für Python 3.12 und 3.13
+
+## 1.0.2 – 2026-11-06
+
+**English**
+
+- Scan fallback: ask for the IP address instead of aborting setup
+
+**Deutsch**
+
+- Scan-Fallback: nach der IP-Adresse fragen statt das Setup abzubrechen
+
+## 1.0.1 – 2026-11-06
+
+**English**
+
+- Remove internal IP addresses from documentation and code
+
+**Deutsch**
+
+- Interne IP-Adressen aus Dokumentation und Code entfernt
+
+## 1.0.0 – 2026-11-06
+
+**English**
+
+- Text entity for dialing, syslog source filter, action URI cleanup and lazy SSL
+  initialisation
+- Stable release for HACS
+
+**Deutsch**
+
+- Text-Entity zum Wählen, Syslog-Quellfilter, Action-URI-Aufräumen und faule
+  SSL-Initialisierung
+- Stabiles Release für HACS
+
+## 0.x – 2026-11
+
+**English**
+
+- Initial integration with network and DHCP discovery, config flow and options
+- Dial entity (number, then text), Yealink DHCP MAC prefixes, syslog hardening
+
+**Deutsch**
+
+- Erste Integration mit Netzwerk- und DHCP-Discovery, Config Flow und Optionen
+- Dial-Entity (erst Number, dann Text), Yealink-DHCP-MAC-Präfixe, Syslog-Härtung
