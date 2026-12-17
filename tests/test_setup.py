@@ -221,3 +221,84 @@ async def test_redial_service_requires_a_matching_call(
         )
 
     assert phone.dialed == []
+
+
+async def test_call_event_entity_fires_for_webhook(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry, _phone = await _setup_phone(hass, monkeypatch)
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id("event", DOMAIN, f"{entry.entry_id}_call")
+    assert entity_id is not None
+
+    coordinator = entry.runtime_data.coordinator
+    coordinator.async_handle_call_event(
+        "incoming",
+        {
+            "remote": "+491701234567",
+            "display_remote": "Alice",
+            "local": "100",
+            "call_id": "c1",
+        },
+    )
+    await hass.async_block_till_done()
+
+    state = hass.states.get(entity_id)
+    assert state is not None
+    assert state.attributes["event_type"] == "incoming"
+    assert state.attributes["number"] == "+491701234567"
+    assert state.attributes["name"] == "Alice"
+
+
+async def test_call_status_and_ringing_expose_caller_attributes(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry, _phone = await _setup_phone(hass, monkeypatch)
+    registry = er.async_get(hass)
+    status_id = registry.async_get_entity_id(
+        "sensor", DOMAIN, f"{entry.entry_id}_status"
+    )
+    ringing_id = registry.async_get_entity_id(
+        "binary_sensor", DOMAIN, f"{entry.entry_id}_ringing"
+    )
+    assert status_id is not None
+    assert ringing_id is not None
+
+    status = hass.states.get(status_id)
+    assert status.attributes["last_event"] is None
+    assert status.attributes["caller_number"] is None
+    assert status.attributes["caller_name"] is None
+    assert status.attributes["call_id"] is None
+    assert status.attributes["local"] is None
+    assert status.attributes["poll_count"] == 1
+
+    ringing = hass.states.get(ringing_id)
+    assert ringing.attributes["caller_number"] is None
+    assert ringing.attributes["caller_name"] is None
+    assert ringing.attributes["call_id"] is None
+
+    coordinator = entry.runtime_data.coordinator
+    coordinator.async_handle_call_event(
+        "incoming",
+        {
+            "remote": "+491701234567",
+            "display_remote": "Alice",
+            "local": "100",
+            "call_id": "c1",
+        },
+    )
+    await hass.async_block_till_done()
+
+    status = hass.states.get(status_id)
+    assert status.attributes["last_event"] == "incoming"
+    assert status.attributes["caller_number"] == "+491701234567"
+    assert status.attributes["caller_name"] == "Alice"
+    assert status.attributes["call_id"] == "c1"
+    assert status.attributes["local"] == "100"
+    assert status.attributes["poll_count"] == 1
+
+    ringing = hass.states.get(ringing_id)
+    assert ringing.state == "on"
+    assert ringing.attributes["caller_number"] == "+491701234567"
+    assert ringing.attributes["caller_name"] == "Alice"
+    assert ringing.attributes["call_id"] == "c1"

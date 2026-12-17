@@ -177,6 +177,11 @@
       "dial_number": {
         "name": "Anrufnummer"
       }
+    },
+    "event": {
+      "call": {
+        "name": "Anruf"
+      }
     }
   },
   "services": {

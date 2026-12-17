@@ -99,6 +99,16 @@ class RingingBinarySensor(YealinkEntity, BinarySensorEntity):
     def is_on(self) -> bool:
         return self.coordinator.data.ringing
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        data = self.coordinator.data
+        event = data.last_call_event if data else None
+        return {
+            "caller_number": event.get("number") if event else None,
+            "caller_name": event.get("name") if event else None,
+            "call_id": event.get("call_id") if event else None,
+        }
+
 
 class AccountRegisteredBinarySensor(YealinkAccountEntity, BinarySensorEntity):
     """Whether one SIP account is registered."""

@@ -57,6 +57,7 @@ PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
     Platform.TEXT,
+    Platform.EVENT,
 ]
 
 SERVICE_DIAL = "dial"

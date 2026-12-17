@@ -99,7 +99,10 @@ async def async_setup_entry(
     coordinator: YealinkCoordinator = runtime.coordinator
 
     entities: list[SensorEntity] = [
-        YealinkSensor(coordinator, entry, description) for description in SENSORS
+        CallStatusSensor(coordinator, entry, description)
+        if description.key == "status"
+        else YealinkSensor(coordinator, entry, description)
+        for description in SENSORS
     ]
     entities.append(LastCallSensor(coordinator, entry))
     entities.append(CallLogSensor(coordinator, entry))
@@ -143,6 +146,23 @@ class YealinkSensor(YealinkEntity, SensorEntity):
     @property
     def native_value(self) -> StateType | datetime:
         return self.entity_description.value_fn(self.coordinator.data)
+
+
+class CallStatusSensor(YealinkSensor):
+    """Call status sensor that also exposes the last pushed call event."""
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        data = self.coordinator.data
+        event = data.last_call_event if data else None
+        return {
+            "poll_count": data.poll_count if data else 0,
+            "last_event": event.get("type") if event else None,
+            "caller_number": event.get("number") if event else None,
+            "caller_name": event.get("name") if event else None,
+            "call_id": event.get("call_id") if event else None,
+            "local": event.get("local") if event else None,
+        }
 
 
 class LastCallSensor(YealinkEntity, SensorEntity):
