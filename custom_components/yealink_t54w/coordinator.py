@@ -129,7 +129,6 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
         self._poll_count += 1
 
         return PhoneData(
-            online=True,
             talking=talking,
             call_state="in_call" if talking else "idle",
             phone=phone_info(device, self.client.host),

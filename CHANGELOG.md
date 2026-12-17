@@ -6,6 +6,40 @@ same release.
 Alle wesentlichen Änderungen, neueste zuerst. Beide Sprachen beschreiben
 dasselbe Release.
 
+## 1.4.0 – 2026-12-13
+
+**English**
+
+- API hardening: wrap `http.client.HTTPException` as a transport error, include
+  the HTTP status in JSON error responses (so 401/403 trigger re-login), reject
+  oversized responses, and turn invalid RSA key material into a `YealinkError`
+- Tests: cover `dial()`, the Action URI allow list (add/remove/idempotent/`any`)
+  and the new API error cases
+- Coordinator/diagnostics: remove the misleading `online` snapshot field; online
+  state is reported via `last_update_success`
+- Code quality: dedupe dynamic account-entity registration, type `pick()` as
+  `Mapping`, drop the undeclared `psutil` fallback
+- Compatibility: require Home Assistant 2025.1+ and remove 2024.11 config-flow shims
+- CI: add `mypy` type checking
+- Docs: document the IP-reuse trade-off for DHCP host fallback
+
+**Deutsch**
+
+- API-Härtung: `http.client.HTTPException` als Transportfehler behandeln, den
+  HTTP-Status auch bei JSON-Fehlerantworten melden (damit 401/403 einen
+  Re-Login auslösen), übergroße Antworten ablehnen und ungültiges RSA-Key-
+  Material als `YealinkError` melden
+- Tests: `dial()`, die Action-URI-Allowlist (hinzufügen/entfernen/idempotent/
+  `any`) und die neuen API-Fehlerfälle abdecken
+- Coordinator/Diagnostik: irreführendes `online`-Feld aus dem Snapshot entfernt;
+  der Online-Status wird über `last_update_success` gemeldet
+- Codequalität: dynamische Account-Entity-Registrierung entdoppelt, `pick()`
+  als `Mapping` typisiert, undeklarierten `psutil`-Fallback entfernt
+- Kompatibilität: Home Assistant 2025.1+ vorausgesetzt und 2024.11-Config-Flow-
+  Shims entfernt
+- CI: `mypy`-Typprüfung ergänzt
+- Doku: IP-Reuse-Trade-off beim DHCP-Host-Fallback dokumentiert
+
 ## 1.3.1 – 2026-12-13
 
 **English**

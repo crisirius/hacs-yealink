@@ -15,7 +15,6 @@ model = load_module("model")
 
 def _snapshot(**overrides: Any) -> Any:
     values: dict[str, Any] = {
-        "online": True,
         "talking": False,
         "call_state": "idle",
         "phone": {"name": "Desk", "mac": "80:5E:C0:00:00:01"},

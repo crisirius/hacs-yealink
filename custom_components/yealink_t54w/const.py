@@ -163,6 +163,10 @@ def discovery_target(
     different MAC per interface, so DHCP can announce one the entry has never
     seen.  In that case the first entry configured for the same ``host`` wins,
     which is then remembered through :func:`with_known_mac`.
+
+    Trade-off: if a different phone later reuses the same IP before it was ever
+    matched by MAC, this host fallback may associate that discovery once.  The
+    next successful setup/poll records the real MACs and corrects the match.
     """
     normalized = normalize_mac(mac)
     wanted_host = host.strip().lower()
@@ -209,7 +213,8 @@ def as_bool(value: Any) -> bool:
     return str(value).lower() in {"1", "true", "on", "yes"}
 
 
-def pick(data: dict, prefix: str) -> dict:
+def pick(data: Mapping[str, Any], prefix: str) -> dict[str, Any]:
+    """Return the keys under ``prefix`` with the prefix stripped."""
     return {
         key[len(prefix) :]: value
         for key, value in data.items()

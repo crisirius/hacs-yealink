@@ -14,8 +14,11 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
 from .coordinator import YealinkCoordinator
-from .entity import YealinkAccountEntity, YealinkEntity
-from .model import new_accounts
+from .entity import (
+    YealinkAccountEntity,
+    YealinkEntity,
+    async_add_new_account_entities,
+)
 
 
 async def async_setup_entry(
@@ -37,20 +40,13 @@ async def async_setup_entry(
     async_add_entities(entities)
 
     known_accounts: set[str] = set()
-
-    def add_new_accounts() -> None:
-        fresh = new_accounts(coordinator.data.accounts, known_accounts)
-        if not fresh:
-            return
-        async_add_entities(
-            [
-                AccountRegisteredBinarySensor(coordinator, entry, account)
-                for account in fresh
-            ]
-        )
-
-    add_new_accounts()
-    entry.async_on_unload(coordinator.async_add_listener(add_new_accounts))
+    async_add_new_account_entities(
+        coordinator,
+        entry,
+        known_accounts,
+        async_add_entities,
+        lambda account: [AccountRegisteredBinarySensor(coordinator, entry, account)],
+    )
 
 
 class OnlineBinarySensor(YealinkEntity, BinarySensorEntity):

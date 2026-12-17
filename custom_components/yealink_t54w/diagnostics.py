@@ -32,7 +32,6 @@ def snapshot(data: PhoneData | None) -> dict[str, Any] | None:
     if data is None:
         return None
     return {
-        "online": data.online,
         "talking": data.talking,
         "call_state": data.call_state,
         "phone": dict(data.phone),

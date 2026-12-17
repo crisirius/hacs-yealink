@@ -21,8 +21,12 @@ from homeassistant.helpers.typing import StateType
 
 from .const import DOMAIN
 from .coordinator import YealinkCoordinator
-from .entity import YealinkAccountEntity, YealinkEntity
-from .model import PhoneData, new_accounts
+from .entity import (
+    YealinkAccountEntity,
+    YealinkEntity,
+    async_add_new_account_entities,
+)
+from .model import PhoneData
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -109,24 +113,16 @@ async def async_setup_entry(
     # Accounts can appear after setup (a line is added on the phone).  Track the
     # ones that already have entities and add the rest on later updates.
     known_accounts: set[str] = set()
-
-    def add_new_accounts() -> None:
-        fresh = new_accounts(coordinator.data.accounts, known_accounts)
-        if not fresh:
-            return
-        async_add_entities(
-            [
-                entity
-                for account in fresh
-                for entity in (
-                    AccountStatusSensor(coordinator, entry, account),
-                    AccountNumberSensor(coordinator, entry, account),
-                )
-            ]
-        )
-
-    add_new_accounts()
-    entry.async_on_unload(coordinator.async_add_listener(add_new_accounts))
+    async_add_new_account_entities(
+        coordinator,
+        entry,
+        known_accounts,
+        async_add_entities,
+        lambda account: [
+            AccountStatusSensor(coordinator, entry, account),
+            AccountNumberSensor(coordinator, entry, account),
+        ],
+    )
 
 
 class YealinkSensor(YealinkEntity, SensorEntity):

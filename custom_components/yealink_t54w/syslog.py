@@ -119,4 +119,4 @@ async def async_start_syslog(
         )
         return None, None
     _LOGGER.debug("Listening for Yealink syslog on UDP %s", port)
-    return receiver, transport  # type: ignore[return-value]
+    return receiver, transport

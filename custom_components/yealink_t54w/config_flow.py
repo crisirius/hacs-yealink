@@ -26,11 +26,7 @@ from homeassistant.helpers.selector import (
     TextSelectorConfig,
     TextSelectorType,
 )
-
-try:  # Home Assistant 2024.x
-    from homeassistant.components.dhcp import DhcpServiceInfo
-except ImportError:  # Home Assistant 2025.x and newer
-    from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
+from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 
 from .api import Yealink, YealinkError, is_wrong_password
 from .const import (
@@ -192,7 +188,7 @@ async def _async_local_networks(
     return unique[:MAX_SCAN_NETWORKS]
 
 
-class YealinkConfigFlow(ConfigFlow, domain=DOMAIN):
+class YealinkConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
     """Handle the UI setup."""
 
     VERSION = 1
@@ -476,13 +472,7 @@ class YealinkOptionsFlow(OptionsFlow):
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)
 
-        # ``OptionsFlow.config_entry`` only exists in newer Home Assistant
-        # versions; fall back to the flow handler for 2024.11.
-        entry = getattr(self, "config_entry", None)
-        if entry is None:
-            entry = self.hass.config_entries.async_get_entry(self.handler)
-        options = entry.options if entry is not None else {}
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema(_option_fields(dict(options))),
+            data_schema=vol.Schema(_option_fields(dict(self.config_entry.options))),
         )

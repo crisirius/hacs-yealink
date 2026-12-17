@@ -34,7 +34,7 @@ Text-Entity.
 
 ## Voraussetzungen
 
-- Home Assistant **2024.11** oder neuer
+- Home Assistant **2025.1** oder neuer / Home Assistant **2025.1** or newer
 - Yealink T5x mit aktiviertem Webinterface (HTTPS)
 - Ein Web-Benutzer mit Administratorrechten
 - Telefon und Home Assistant im selben Netz (oder routingfähig)
@@ -268,6 +268,7 @@ wird **nicht mehr benötigt** und läuft nicht mehr.
 | Netzwerksuche findet nichts | anderes Subnetz, Docker-Bridge oder Firewall; IP manuell eintragen |
 | Telefon wird nicht per DHCP erkannt | DHCP-Integration aktiv? MAC im Router sichtbar? Sonst Telefon manuell hinzufügen |
 | Telefon wird trotz Eintrag erneut als neu erkannt | Das Telefon meldet pro Schnittstelle eine andere MAC (z. B. LAN und WLAN). Die Integration erkennt es über die bereits bekannten MACs oder die IP wieder; die Meldung lässt sich gefahrlos ignorieren |
+| Gleiches gilt nach IP-Wechsel / Same after IP change | Beim ersten Abgleich über die alte IP wird die neue MAC gelernt; danach greift der MAC-Abgleich auch bei neuer IP. Wird dieselbe IP später von einem *anderen* Telefon belegt (bevor dessen MAC bekannt ist), kann die Zuordnung einmalig falsch greifen. / The new MAC is learned on the first host match; afterwards MAC matching works after IP changes. If a different phone later reuses the same IP before its MAC is known, the match can be wrong once. |
 | Dial endet mit `ret: failed` | Action-URI-Allowlist prüfen (siehe oben) |
 | Headset-Entities fehlen | Syslog deaktiviert, Port belegt oder UDP blockiert |
 | Headset bleibt „unbekannt“ | Telefon sendet kein Syslog an HA; Port/Firewall prüfen |
@@ -334,7 +335,7 @@ HACS erkennt Updates über GitHub-Releases. Vor dem Push die Version in
 und ein Release anlegen:
 
 ```bash
-git tag v1.3.1
+git tag v1.4.0
 git push origin main --tags
 ```
 

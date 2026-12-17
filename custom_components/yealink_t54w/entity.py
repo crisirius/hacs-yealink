@@ -13,7 +13,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import CONF_HOST, DOMAIN, MANUFACTURER, format_mac
 from .coordinator import YealinkCoordinator
-from .model import account_by_id
+from .model import account_by_id, new_accounts
 
 
 class YealinkEntity(CoordinatorEntity[YealinkCoordinator]):
@@ -80,3 +80,24 @@ class YealinkAccountEntity(YealinkEntity):
     @property
     def available(self) -> bool:
         return super().available and self._account is not None
+
+
+def async_add_new_account_entities(
+    coordinator, entry, known, async_add_entities, build_entities
+):
+    """Add entities for accounts that appear after setup, then listen for more."""
+
+    def _add_new_accounts() -> None:
+        if coordinator.data is None:
+            return
+        new = new_accounts(coordinator.data.accounts, known)
+        if not new:
+            return
+        entities = []
+        for account in new:
+            known.add(str(account["id"]))
+            entities.extend(build_entities(account))
+        async_add_entities(entities)
+
+    _add_new_accounts()
+    entry.async_on_unload(coordinator.async_add_listener(_add_new_accounts))

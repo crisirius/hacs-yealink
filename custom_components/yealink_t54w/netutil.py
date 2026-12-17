@@ -116,25 +116,9 @@ def default_route_network() -> list[ipaddress.IPv4Network]:
 
 
 def fallback_networks() -> list[ipaddress.IPv4Network]:
-    """Read the interfaces with psutil when the network integration is absent."""
-    try:
-        import psutil
-    except ImportError:
-        return default_route_network()
+    """Fallback when Home Assistant's network adapters are unavailable.
 
-    try:
-        addresses = psutil.net_if_addrs()
-    except Exception:  # noqa: BLE001 - optional dependency
-        return default_route_network()
-
-    networks: list[ipaddress.IPv4Network] = []
-    for name, entries in addresses.items():
-        if is_virtual_adapter(name):
-            continue
-        for entry in entries:
-            if entry.family != socket.AF_INET:
-                continue
-            prefix = netmask_to_prefix(entry.netmask)
-            networks.extend(networks_from_address(entry.address, prefix))
-
-    return networks or default_route_network()
+    This intentionally avoids undeclared optional dependencies; the route-based
+    /24 guess is the only stdlib-only signal we can rely on.
+    """
+    return default_route_network()

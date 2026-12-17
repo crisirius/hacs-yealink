@@ -12,6 +12,7 @@ handling (RSA login, CSRF token, request framing) in sync with that toolset.
 
 from __future__ import annotations
 
+import http.client
 import http.cookiejar
 import json
 import random
@@ -20,6 +21,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any
+
+# A phone response is a small JSON object.  Cap reads so a broken/proxied
+# endpoint cannot make us buffer an unbounded body.
+_MAX_RESPONSE_BYTES = 65536
 
 
 class YealinkError(RuntimeError):
@@ -57,13 +62,19 @@ def _rsa_encrypt(message: str, n_hex: str, e_hex: str) -> str:
     The firmware uses the raw RSAKey class (not the JSEncrypt wrapper), so
     ``encrypt()`` returns a hex string rather than base64.
     """
-    n = int(n_hex, 16)
-    e = int(e_hex, 16)
+    try:
+        n = int(n_hex, 16)
+        e = int(e_hex, 16)
+    except (TypeError, ValueError) as exc:
+        raise YealinkError(
+            "could not use RSA public key: invalid key material"
+        ) from exc
+
     k = (n.bit_length() + 7) // 8
     msg = message.encode("utf-8")
     ps_len = k - 3 - len(msg)
     if ps_len < 8:
-        raise ValueError("message too long for RSA key")
+        raise YealinkError("could not use RSA public key: key is too small")
     rng = random.SystemRandom()
     ps = bytes(rng.randrange(1, 256) for _ in range(ps_len))
     em = b"\x00\x02" + ps + b"\x00" + msg
@@ -118,7 +129,7 @@ class Yealink:
 
     def _request(
         self, method: str, path: str, data: Any = None, *, form: bool = False
-    ) -> dict:
+    ) -> Any:
         url = path if path.startswith("http") else self.base + path
         sep = "&" if "?" in url else "?"
         url = f"{url}{sep}t={random.randrange(1 << 31)}"
@@ -145,14 +156,17 @@ class Yealink:
         status = 200
         try:
             with self._get_opener().open(req, timeout=self.timeout) as resp:
-                raw = resp.read().decode("utf-8", "replace")
+                raw_bytes = resp.read(_MAX_RESPONSE_BYTES + 1)
         except urllib.error.HTTPError as exc:
             status = exc.code
-            raw = exc.read().decode("utf-8", "replace")
-        except urllib.error.URLError as exc:
-            raise YealinkError(f"transport error: {exc.reason}") from exc
-        except OSError as exc:
-            raise YealinkError(f"transport error: {exc}") from exc
+            raw_bytes = exc.read(_MAX_RESPONSE_BYTES + 1)
+        except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
+            reason = getattr(exc, "reason", exc)
+            raise YealinkError(f"transport error: {reason}") from exc
+
+        if len(raw_bytes) > _MAX_RESPONSE_BYTES:
+            raise YealinkError(f"{method} {path} failed: response too large")
+        raw = raw_bytes.decode("utf-8", "replace")
 
         try:
             payload = json.loads(raw)
@@ -177,20 +191,23 @@ class Yealink:
 
         ret = payload.get("ret")
         if ret in ("ok", "true", True):
+            if status >= 400:
+                raise YealinkError(f"{method} {path} failed: HTTP {status}")
             return payload.get("data", payload)
-        raise YealinkError(
-            f"{method} {path} failed: {payload.get('ret')}",
-            error=payload.get("error", payload),
-        )
+        detail = payload.get("ret")
+        error = payload.get("error", payload)
+        if status >= 400:
+            detail = f"HTTP {status}: {detail}"
+        raise YealinkError(f"{method} {path} failed: {detail}", error=error)
 
-    def get(self, path: str) -> dict:
+    def get(self, path: str) -> Any:
         return self._request("GET", path)
 
-    def post(self, path: str, data: Any = None) -> dict:
+    def post(self, path: str, data: Any = None) -> Any:
         """POST a JSON body (what axios does for plain objects)."""
         return self._request("POST", path, data)
 
-    def post_form(self, path: str, data: Any = None) -> dict:
+    def post_form(self, path: str, data: Any = None) -> Any:
         """POST an application/x-www-form-urlencoded body (used by login)."""
         return self._request("POST", path, data, form=True)
 

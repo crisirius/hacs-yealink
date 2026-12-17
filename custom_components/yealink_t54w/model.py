@@ -17,7 +17,6 @@ from .const import CALL_TYPES, as_int, trans_account_status
 class PhoneData:
     """Snapshot of the phone state."""
 
-    online: bool
     talking: bool
     call_state: str
     phone: dict[str, Any]

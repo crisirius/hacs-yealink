@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 import pytest
 from component_loader import load_module
 
@@ -17,7 +19,7 @@ class _FakeSocket:
     def __enter__(self) -> _FakeSocket:
         return self
 
-    def __exit__(self, *args: object) -> bool:
+    def __exit__(self, *args: object) -> Literal[False]:
         self.closed = True
         return False
 
