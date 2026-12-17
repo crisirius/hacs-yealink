@@ -8,3 +8,9 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    ignore:
+      # Pinned to the HA version and Python 3.13 test environment.
+      - dependency-name: "pytest-homeassistant-custom-component"
+      - dependency-name: "pytest"
+      # aiodns 3.5 is not compatible with pycares 5.x yet.
+      - dependency-name: "pycares"
