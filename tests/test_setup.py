@@ -7,6 +7,8 @@ from typing import Any
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 import custom_components.yealink_t54w as integration
@@ -34,6 +36,27 @@ class FakePhone:
         self.login_calls = 0
         self.current = {"AUIncomingCall": "old-url"}
         self.writes: list[tuple[dict[str, str], str | None]] = []
+        self.dialed: list[tuple[str, str]] = []
+        self.calls: list[dict[str, Any]] = [
+            {
+                "type": "1",
+                "remote_name": "+4930123456",
+                "remote_display": "",
+                "datetime": "2026.12.17_10.00.00",
+                "duration": "00:00:00",
+                "local_name": "100",
+                "local_server": "sip.example.com",
+            },
+            {
+                "type": "3",
+                "remote_name": "+491701234567",
+                "remote_display": "Missed",
+                "datetime": "2026.12.16_09.00.00",
+                "duration": "00:00:00",
+                "local_name": "100",
+                "local_server": "sip.example.com",
+            },
+        ]
 
     def login(self) -> None:
         self.login_calls += 1
@@ -56,7 +79,17 @@ class FakePhone:
         return {}
 
     def calllog(self) -> dict[str, Any]:
-        return {"calls": []}
+        return {"calls": self.calls}
+
+    def dial(self, number: str, account: str = "Auto") -> dict[str, Any]:
+        self.dialed.append((number, account))
+        return {}
+
+    def ensure_action_uri_ip(self, ip: str) -> bool:
+        return False
+
+    def remove_action_uri_ip(self, ip: str) -> bool:
+        return False
 
     def dongle_status(self) -> dict[str, Any]:
         return {}
@@ -72,9 +105,12 @@ class FakePhone:
         return {}
 
 
-async def test_setup_provisions_action_urls_and_unload_restores_them(
-    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def _setup_phone(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    call_control: bool = False,
+) -> tuple[MockConfigEntry, FakePhone]:
     phone = FakePhone()
     monkeypatch.setattr(integration, "Yealink", lambda *args, **kwargs: phone)
     monkeypatch.setattr(integration, "local_ip_for_host", lambda host: "192.0.2.5")
@@ -94,7 +130,7 @@ async def test_setup_provisions_action_urls_and_unload_restores_them(
         },
         options={
             CONF_SCAN_INTERVAL: 30,
-            CONF_ENABLE_CALL_CONTROL: False,
+            CONF_ENABLE_CALL_CONTROL: call_control,
             CONF_ENABLE_HEADSET: False,
             CONF_ENABLE_RINGING: True,
         },
@@ -103,6 +139,13 @@ async def test_setup_provisions_action_urls_and_unload_restores_them(
 
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
+    return entry, phone
+
+
+async def test_setup_provisions_action_urls_and_unload_restores_them(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry, phone = await _setup_phone(hass, monkeypatch)
 
     assert entry.state is ConfigEntryState.LOADED
     assert entry.runtime_data is not None
@@ -118,3 +161,59 @@ async def test_setup_provisions_action_urls_and_unload_restores_them(
 
     assert entry.state is ConfigEntryState.NOT_LOADED
     assert phone.writes[-1][0]["AUIncomingCall"] == "old-url"
+
+
+async def test_call_log_sensor_exposes_the_recent_calls(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry, _phone = await _setup_phone(hass, monkeypatch)
+    registry = er.async_get(hass)
+
+    entity_id = registry.async_get_entity_id(
+        "sensor", DOMAIN, f"{entry.entry_id}_call_log"
+    )
+    assert entity_id is not None
+    state = hass.states.get(entity_id)
+    assert state is not None
+    assert state.state == "2"
+    calls = state.attributes["calls"]
+    assert calls[0]["number"] == "+4930123456"
+    assert calls[0]["direction"] == "Dialed"
+    assert calls[1]["number"] == "+491701234567"
+    assert calls[1]["direction"] == "Missed"
+
+
+async def test_redial_service_dials_the_latest_call(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _entry, phone = await _setup_phone(hass, monkeypatch, call_control=True)
+
+    await hass.services.async_call(DOMAIN, "redial", {}, blocking=True)
+
+    assert phone.dialed == [("+4930123456", "Auto")]
+
+
+async def test_redial_service_filters_by_direction(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _entry, phone = await _setup_phone(hass, monkeypatch, call_control=True)
+
+    await hass.services.async_call(
+        DOMAIN, "redial", {"direction": "missed", "account": "1"}, blocking=True
+    )
+
+    assert phone.dialed == [("+491701234567", "1")]
+
+
+async def test_redial_service_requires_a_matching_call(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry, phone = await _setup_phone(hass, monkeypatch, call_control=True)
+    entry.runtime_data.coordinator.data.call_log = []
+
+    with pytest.raises(HomeAssistantError, match="No matching call"):
+        await hass.services.async_call(
+            DOMAIN, "redial", {"direction": "missed"}, blocking=True
+        )
+
+    assert phone.dialed == []

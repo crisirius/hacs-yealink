@@ -102,6 +102,7 @@ async def async_setup_entry(
         YealinkSensor(coordinator, entry, description) for description in SENSORS
     ]
     entities.append(LastCallSensor(coordinator, entry))
+    entities.append(CallLogSensor(coordinator, entry))
 
     if runtime.syslog is not None:
         entities.append(YealinkSensor(coordinator, entry, HEADSET_NAME))
@@ -172,6 +173,26 @@ class LastCallSensor(YealinkEntity, SensorEntity):
             "duration": call.get("duration"),
             "local": call.get("local"),
             "local_server": call.get("local_server"),
+        }
+
+
+class CallLogSensor(YealinkEntity, SensorEntity):
+    """Expose the phone's recent call log as a state attribute."""
+
+    _attr_translation_key = "call_log"
+    _attr_icon = "mdi:phone-log-outline"
+
+    def __init__(self, coordinator: YealinkCoordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, "call_log")
+
+    @property
+    def native_value(self) -> StateType:
+        return len(self.coordinator.data.call_log)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            "calls": [dict(call) for call in self.coordinator.data.call_log],
         }
 
 

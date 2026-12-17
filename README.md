@@ -25,7 +25,8 @@ Text-Entity.
 - **Gerät:** Firmware, Hardware, MAC, IP-Adresse
 - **WLAN:** SSID und Signalstärke
 - **SIP-Leitungen:** Registrierungsstatus und Nummer je konfiguriertem Account
-- **Anrufliste:** letzter Anruf inkl. Richtung, Nummer, Zeit und Dauer
+- **Anrufliste:** letzter Anruf inkl. Richtung, Nummer, Zeit und Dauer sowie
+  die letzten 20 Anrufe als Historie
 - **Headset:** verbunden, Modell und MAC (per Syslog, optional)
 - **Anrufsteuerung:** Auflegen-Button, Neustart-Button, Dial-Service, Anrufnummer-Entity
 - **Automatischer Re-Login:** nach einem Telefon-Neustart meldet sich die
@@ -128,6 +129,7 @@ Gerätenamen abgeleitet, z. B. `sensor.yealink_t54w_firmware`.
 | Firmware, IP-Adresse | Sensor (diagnostic) | Gerätedaten |
 | WLAN-SSID, WLAN-Signal | Sensor | WLAN-Status |
 | Letzter Anruf | Sensor | Name/Nummer, Details als Attribute |
+| Anrufliste | Sensor | Anzahl der Einträge; Attribut `calls` mit bis zu 20 Anrufen (Richtung, Name, Nummer, Zeit, Dauer, lokale Leitung) |
 | Letzte Abfrage | Sensor (timestamp, standardmäßig deaktiviert) | Poll-Zeitpunkt |
 | Leitung *n* Status | Sensor | Registrierungsstatus |
 | Leitung *n* Nummer | Sensor (diagnostic) | SIP-Benutzername |
@@ -152,6 +154,19 @@ nötig.
 service: yealink_t54w.dial
 data:
   number: "+491701234567"
+  account: Auto        # oder z. B. "1"
+```
+
+### `yealink_t54w.redial`
+
+Wählt eine Nummer aus der Anrufliste des Telefons (Wahlwiederholung/Rückruf).
+`direction` ist `any` (neuester Anruf, Standard), `dialed` (zuletzt gewählt),
+`received` (zuletzt angenommen) oder `missed` (zuletzt verpasst).
+
+```yaml
+service: yealink_t54w.redial
+data:
+  direction: missed   # any | dialed | received | missed
   account: Auto        # oder z. B. "1"
 ```
 
@@ -383,7 +398,7 @@ HACS erkennt Updates über GitHub-Releases. Vor dem Push die Version in
 und ein Release anlegen:
 
 ```bash
-git tag v1.5.0
+git tag v1.6.0
 git push origin main --tags
 ```
 

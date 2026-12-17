@@ -143,6 +143,9 @@
       },
       "account_number": {
         "name": "{account} number"
+      },
+      "call_log": {
+        "name": "Call log"
       }
     },
     "binary_sensor": {
@@ -188,6 +191,10 @@
     "reboot": {
       "name": "Reboot",
       "description": "Reboot the phone."
+    },
+    "redial": {
+      "name": "Redial",
+      "description": "Call a number from the phone's recent call log."
     }
   }
 }

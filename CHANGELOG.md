@@ -6,6 +6,31 @@ same release.
 Alle wesentlichen Änderungen, neueste zuerst. Beide Sprachen beschreiben
 dasselbe Release.
 
+## 1.6.0 – 2026-12-17
+
+**English**
+
+- **Call log entity:** new `call_log` sensor whose state is the number of
+  entries and whose `calls` attribute contains up to 20 recent calls
+  (direction, name, number, time, duration, local line). Diagnostics now also
+  include the call log
+- **Redial service:** new `yealink_t54w.redial` service calls a number from the
+  phone's call log, with `direction` (`any`, `dialed`, `received`, `missed`) and
+  optional `account`; requires call control to be enabled
+- Tests and bilingual documentation for the new sensor and service
+
+**Deutsch**
+
+- **Anruflisten-Entity:** neuer Sensor `call_log` („Anrufliste“), dessen Zustand
+  die Anzahl der Einträge ist und dessen Attribut `calls` bis zu 20 aktuelle
+  Anrufe enthält (Richtung, Name, Nummer, Zeit, Dauer, lokale Leitung). Die
+  Diagnose enthält jetzt ebenfalls die Anrufliste
+- **Wahlwiederholungs-Service:** neuer Service `yealink_t54w.redial` ruft eine
+  Nummer aus der Anrufliste des Telefons an, mit `direction` (`any`, `dialed`,
+  `received`, `missed`) und optionalem `account`; erfordert aktivierte
+  Anrufsteuerung
+- Tests und zweisprachige Dokumentation für den neuen Sensor und Service
+
 ## 1.5.0 – 2026-12-17
 
 **English**

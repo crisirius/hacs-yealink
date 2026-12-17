@@ -143,6 +143,9 @@
       },
       "account_number": {
         "name": "{account} Nummer"
+      },
+      "call_log": {
+        "name": "Anrufliste"
       }
     },
     "binary_sensor": {
@@ -188,6 +191,10 @@
     "reboot": {
       "name": "Neustart",
       "description": "Startet das Telefon neu."
+    },
+    "redial": {
+      "name": "Wahlwiederholung",
+      "description": "Eine Nummer aus der letzten Anrufliste des Telefons anrufen."
     }
   }
 }

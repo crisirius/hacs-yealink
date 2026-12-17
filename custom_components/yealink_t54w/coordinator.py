@@ -154,6 +154,7 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
             wifi=wifi,
             headset=headset,
             last_call=self._calls[0] if self._calls else None,
+            call_log=[dict(call) for call in self._calls],
             polled_at=datetime.now(timezone.utc),
             poll_count=self._poll_count,
         )

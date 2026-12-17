@@ -23,6 +23,7 @@ def _snapshot(**overrides: Any) -> Any:
         "wifi": {"connected": False},
         "headset": None,
         "last_call": {"number": "100"},
+        "call_log": [{"number": "100"}],
         "polled_at": datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc),
         "poll_count": 3,
     }
@@ -55,6 +56,8 @@ def test_snapshot_serialises_the_timestamp_and_copies_dicts() -> None:
     assert result["phone"] == data.phone
     assert result["phone"] is not data.phone
     assert result["last_call"] == {"number": "100"}
+    assert result["call_log"] == [{"number": "100"}]
+    assert result["call_log"][0] is not data.call_log[0]
 
 
 def test_snapshot_returns_none_without_data() -> None:

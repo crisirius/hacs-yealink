@@ -91,6 +91,7 @@ async def test_update_builds_the_phone_snapshot(hass: HomeAssistant) -> None:
     assert data.wifi["ssid"] == "LAN"
     assert data.last_call is not None
     assert data.last_call["number"] == "100"
+    assert data.call_log == [data.last_call]
     assert data.call_state == "idle"
     assert data.ringing is False
     assert data.poll_count == 1

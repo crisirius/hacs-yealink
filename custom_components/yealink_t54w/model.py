@@ -46,6 +46,7 @@ class PhoneData:
     wifi: dict[str, Any]
     headset: dict[str, Any] | None
     last_call: dict[str, Any] | None
+    call_log: list[dict[str, Any]]
     polled_at: datetime
     poll_count: int
 
@@ -194,3 +195,19 @@ def push_source_trusted(
     if mac is not None and mac in set(known_macs):
         return True
     return bool(phone_ip and source_ip and source_ip == phone_ip)
+
+
+def find_call_for_redial(
+    calls: list[dict[str, Any]], direction: str = "any"
+) -> dict[str, Any] | None:
+    """Return the newest call with a number matching ``direction``."""
+    wanted = str(direction or "any").strip().casefold()
+    for call in calls:
+        number = str(call.get("number") or "").strip()
+        if not number:
+            continue
+        if wanted == "any":
+            return call
+        if str(call.get("direction") or "").strip().casefold() == wanted:
+            return call
+    return None

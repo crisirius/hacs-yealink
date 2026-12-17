@@ -22,6 +22,38 @@ dial:
         config_entry:
           integration: yealink_t54w
 
+redial:
+  name: Redial
+  description: Call a number from the phone's recent call log.
+  fields:
+    direction:
+      name: Direction
+      description: Which call from the log to use.
+      default: any
+      selector:
+        select:
+          options:
+            - label: Most recent call
+              value: any
+            - label: Last dialed call
+              value: dialed
+            - label: Last received call
+              value: received
+            - label: Last missed call
+              value: missed
+    account:
+      name: Account
+      description: Account ID (for example "1") or "Auto".
+      default: Auto
+      selector:
+        text:
+    entry_id:
+      name: Phone
+      description: Only needed when more than one phone is configured.
+      selector:
+        config_entry:
+          integration: yealink_t54w
+
 hangup:
   name: Hang up
   description: End the current call.

@@ -40,6 +40,7 @@ def snapshot(data: PhoneData | None) -> dict[str, Any] | None:
         "wifi": dict(data.wifi),
         "headset": dict(data.headset) if data.headset else None,
         "last_call": dict(data.last_call) if data.last_call else None,
+        "call_log": [dict(call) for call in data.call_log],
         "polled_at": data.polled_at.isoformat(),
         "poll_count": data.poll_count,
     }

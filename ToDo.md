@@ -7,6 +7,7 @@ Stand: 2026-12-17
 - [x] Audit-Follow-ups (v1.3.0–v1.4.0) umgesetzt und veröffentlicht.
 - [x] DHCP-Discovery: bereits konfiguriertes Telefon über bekannte MACs/Host erkennen.
 - [x] v1.5.0: Klingel-Status (Action-URL-Webhook), Reconfigure-Flow, TLS-Fingerprint, Config-Entry-Migration, HA-Tests, mypy.
+- [x] v1.6.0: Anruflisten-Sensor (`call_log`) und Redial-Service (`redial`) eingebaut.
 - [ ] Offene Ideen: Issue-Templates, CONTRIBUTING/SECURITY, HACS-Default-Liste.
 
 ## Immer prüfen (bei Arbeit in diesem Projekt)

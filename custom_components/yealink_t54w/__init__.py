@@ -43,7 +43,7 @@ from .const import (
     syslog_port,
 )
 from .coordinator import YealinkCoordinator
-from .model import push_source_trusted
+from .model import find_call_for_redial, push_source_trusted
 from .netutil import local_ip_for_host
 from .runtime import YealinkRuntime
 from .syslog import SyslogReceiver, async_start_syslog
@@ -62,6 +62,9 @@ PLATFORMS: list[Platform] = [
 SERVICE_DIAL = "dial"
 SERVICE_HANGUP = "hangup"
 SERVICE_REBOOT = "reboot"
+SERVICE_REDIAL = "redial"
+
+REDIAL_DIRECTIONS = ("any", "dialed", "received", "missed")
 
 SERVICE_DIAL_SCHEMA = vol.Schema(
     {
@@ -73,6 +76,14 @@ SERVICE_DIAL_SCHEMA = vol.Schema(
 
 SERVICE_TARGET_SCHEMA = vol.Schema(
     {
+        vol.Optional(ATTR_ENTRY_ID): cv.string,
+    }
+)
+
+SERVICE_REDIAL_SCHEMA = vol.Schema(
+    {
+        vol.Optional("direction", default="any"): vol.In(REDIAL_DIRECTIONS),
+        vol.Optional("account", default="Auto"): cv.string,
         vol.Optional(ATTR_ENTRY_ID): cv.string,
     }
 )
@@ -319,6 +330,25 @@ def _register_services(hass: HomeAssistant) -> None:
             raise HomeAssistantError(f"Dial failed: {exc}") from exc
         await runtime.coordinator.async_request_refresh()
 
+    async def handle_redial(call: ServiceCall) -> None:
+        runtime = _runtime_for_call(hass, call)
+        _require_call_control(runtime)
+        coordinator_data = runtime.coordinator.data
+        calls = coordinator_data.call_log if coordinator_data is not None else []
+        direction = str(call.data.get("direction") or "any")
+        selected = find_call_for_redial(calls, direction)
+        if selected is None:
+            raise HomeAssistantError("No matching call in the phone's call log")
+        number = str(selected.get("number") or "").strip()
+        if not number:
+            raise HomeAssistantError("The selected call has no number")
+        account = str(call.data.get("account") or "Auto")
+        try:
+            await hass.async_add_executor_job(runtime.client.dial, number, account)
+        except YealinkError as exc:
+            raise HomeAssistantError(f"Redial failed: {exc}") from exc
+        await runtime.coordinator.async_request_refresh()
+
     async def handle_hangup(call: ServiceCall) -> None:
         runtime = _runtime_for_call(hass, call)
         _require_call_control(runtime)
@@ -337,6 +367,9 @@ def _register_services(hass: HomeAssistant) -> None:
 
     hass.services.async_register(
         DOMAIN, SERVICE_DIAL, handle_dial, schema=SERVICE_DIAL_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_REDIAL, handle_redial, schema=SERVICE_REDIAL_SCHEMA
     )
     hass.services.async_register(
         DOMAIN, SERVICE_HANGUP, handle_hangup, schema=SERVICE_TARGET_SCHEMA

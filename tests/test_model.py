@@ -203,3 +203,30 @@ def test_push_source_is_trusted_by_mac_without_a_known_ip() -> None:
     assert model.push_source_trusted(
         "172.20.1.140", agent, None, {"805e0cde421b"}
     )
+
+
+def test_find_call_for_redial_returns_the_latest_matching_call() -> None:
+    calls = [
+        {"direction": "Missed", "number": "100"},
+        {"direction": "Dialed", "number": "200"},
+        {"direction": "Dialed", "number": "300"},
+    ]
+    assert model.find_call_for_redial(calls, "any")["number"] == "100"
+    assert model.find_call_for_redial(calls, "dialed")["number"] == "200"
+    assert model.find_call_for_redial(calls, "received") is None
+    received = calls + [{"direction": "Received", "number": "400"}]
+    assert model.find_call_for_redial(received, "received")["number"] == "400"
+
+
+def test_find_call_for_redial_skips_calls_without_a_number() -> None:
+    calls = [
+        {"direction": "Missed", "number": ""},
+        {"direction": "Dialed", "number": "200"},
+    ]
+    assert model.find_call_for_redial(calls, "any")["number"] == "200"
+    assert model.find_call_for_redial(calls, "missed") is None
+
+
+def test_find_call_for_redial_returns_none_for_an_unknown_direction() -> None:
+    calls = [{"direction": "Dialed", "number": "1"}]
+    assert model.find_call_for_redial(calls, "x") is None
