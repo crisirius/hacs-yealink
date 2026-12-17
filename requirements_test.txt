@@ -1,4 +1,4 @@
-pytest>=8.0
+pytest>=9.2.0
 pytest-homeassistant-custom-component==0.13.300
 # aiodns 3.5 is not compatible with pycares 5.x yet
 pycares<5
