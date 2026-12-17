@@ -140,3 +140,66 @@ def test_new_accounts_updates_the_seen_set() -> None:
     model.new_accounts([{"id": "1"}, {"id": "2"}], seen)
 
     assert seen == {"1", "2"}
+
+
+def test_ringing_starts_on_an_incoming_event() -> None:
+    assert model.ringing_after_event(None, "incoming", 100.0) == 100.0
+
+
+def test_ringing_ends_on_call_end_events() -> None:
+    for event in (
+        "outgoing",
+        "established",
+        "terminated",
+        "missed",
+        "canceled",
+        "busy_to_idle",
+        "rejected",
+    ):
+        assert model.ringing_after_event(100.0, event, 105.0) is None
+
+
+def test_unknown_events_keep_the_ringing_timestamp() -> None:
+    assert model.ringing_after_event(100.0, "registered", 105.0) == 100.0
+
+
+def test_ringing_expires_after_the_timeout() -> None:
+    assert model.ringing_is_active(100.0, 159.0, timeout=60.0)
+    assert not model.ringing_is_active(100.0, 160.0, timeout=60.0)
+    assert not model.ringing_is_active(None, 100.0)
+
+
+def test_call_state_prefers_talking_over_ringing() -> None:
+    assert model.call_state(False, False) == "idle"
+    assert model.call_state(False, True) == "ringing"
+    assert model.call_state(True, True) == "in_call"
+    assert model.call_state(True, False) == "in_call"
+
+
+def test_parse_phone_mac_reads_the_yealink_user_agent() -> None:
+    agent = "Yealink SIP-T54W 96.87.0.28 80:5E:0C:DE:42:1B"
+    assert model.parse_phone_mac(agent) == "805e0cde421b"
+    assert model.parse_phone_mac("curl/8.0") is None
+    assert model.parse_phone_mac(None) is None
+
+
+def test_push_source_is_trusted_by_ip() -> None:
+    assert model.push_source_trusted("172.20.1.130", None, "172.20.1.130", set())
+    assert not model.push_source_trusted("172.20.1.99", None, "172.20.1.130", set())
+
+
+def test_push_source_is_trusted_by_mac_after_an_ip_change() -> None:
+    agent = "Yealink SIP-T54W 96.87.0.28 80:5E:0C:DE:42:1B"
+    assert model.push_source_trusted(
+        "172.20.1.140", agent, "172.20.1.130", {"805e0cde421b"}
+    )
+    assert not model.push_source_trusted(
+        "172.20.1.140", agent, "172.20.1.130", {"aabbccddeeff"}
+    )
+
+
+def test_push_source_is_trusted_by_mac_without_a_known_ip() -> None:
+    agent = "Yealink SIP-T54W 96.87.0.28 80:5E:0C:DE:42:1B"
+    assert model.push_source_trusted(
+        "172.20.1.140", agent, None, {"805e0cde421b"}
+    )

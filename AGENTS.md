@@ -10,9 +10,9 @@ inoffizielle Web-API des Telefons direkt an; keine Cloud, kein MQTT.
 
 - Commits und Commit-Beschreibungen sind zweisprachig (English + Deutsch).
 - Git-Repo ist der Projektordner; Änderungen auf `main` committen und pushen.
-- Testdesign: Standardbibliothek wo möglich (`tests/component_loader.py`, kein
-  Home-Assistant-Harness für reine Logik). TDD: fehlschlagenden Test zuerst
-  schreiben.
+- Testdesign: Standardbibliothek wo möglich (`tests/component_loader.py`), dazu
+  Home-Assistant-Tests mit `pytest-homeassistant-custom-component` (Python 3.13).
+  TDD: fehlschlagenden Test zuerst schreiben.
 - `ToDo.md` pflegen; offene Punkte dort ergänzen.
 
 ## Prüfkommandos

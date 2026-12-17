@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from collections.abc import Iterable, Mapping
 from typing import Any, Final
 
@@ -13,11 +14,28 @@ CONF_HOST: Final = "host"
 CONF_USERNAME: Final = "username"
 CONF_PASSWORD: Final = "password"
 CONF_VERIFY_TLS: Final = "verify_tls"
+CONF_TLS_FINGERPRINT: Final = "tls_fingerprint"
 CONF_SCAN_INTERVAL: Final = "scan_interval"
 CONF_ENABLE_CALL_CONTROL: Final = "enable_call_control"
 CONF_ENABLE_HEADSET: Final = "enable_headset"
 CONF_SYSLOG_PORT: Final = "syslog_port"
 CONF_CONFIGURE_SYSLOG: Final = "configure_syslog"
+CONF_ENABLE_RINGING: Final = "enable_ringing"
+CONF_WEBHOOK_ID: Final = "webhook_id"
+
+# Yealink T5x Action URL settings (Features > Action URL) mapped to the event
+# names our webhook receives.  The incoming event drives the ringing state;
+# the clearing events end it even when the call is never answered.
+ACTION_URL_EVENTS: Final[dict[str, str]] = {
+    "AUIncomingCall": "incoming",
+    "AUCallOut": "outgoing",
+    "AUEstablished": "established",
+    "AUTerminated": "terminated",
+    "AUMissedCall": "missed",
+    "AUCallRemoteCanceled": "canceled",
+    "AUBusyToIdle": "busy_to_idle",
+    "AURejectIncomingCall": "rejected",
+}
 
 # MACs a phone is known by.  One phone reports a different MAC per interface,
 # so DHCP discovery can announce one the entry was never created with.
@@ -220,3 +238,26 @@ def pick(data: Mapping[str, Any], prefix: str) -> dict[str, Any]:
         for key, value in data.items()
         if key.startswith(prefix)
     }
+
+
+def new_webhook_id() -> str:
+    """Return a fresh unguessable webhook ID for the ringing push."""
+    return secrets.token_hex(32)
+
+
+def migrated_entry_data(data: Mapping[str, Any]) -> dict[str, Any]:
+    """Return entry data migrated from schema version 1 to version 2."""
+    migrated = dict(data)
+    if CONF_KNOWN_MACS in migrated:
+        stored = migrated.get(CONF_KNOWN_MACS)
+        if isinstance(stored, str) or isinstance(stored, Iterable):
+            macs = known_macs(None, migrated)
+            if macs:
+                migrated[CONF_KNOWN_MACS] = sorted(macs)
+            else:
+                migrated.pop(CONF_KNOWN_MACS, None)
+        else:
+            migrated.pop(CONF_KNOWN_MACS, None)
+    if not migrated.get(CONF_WEBHOOK_ID):
+        migrated[CONF_WEBHOOK_ID] = new_webhook_id()
+    return migrated

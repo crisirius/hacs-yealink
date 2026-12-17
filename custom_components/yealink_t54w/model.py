@@ -6,11 +6,32 @@ without Home Assistant.
 
 from __future__ import annotations
 
+import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from .const import CALL_TYPES, as_int, trans_account_status
+from .const import CALL_TYPES, as_int, is_mac, normalize_mac, trans_account_status
+
+#: How long a pushed "incoming" event keeps the phone in the ringing state
+#: when the clearing event was lost (for example during a network glitch).
+#: The phone allows ring durations up to 3600 s; 180 s covers the default
+#: while still recovering from a lost clear event reasonably quickly.
+RINGING_TIMEOUT = 180.0
+
+_RINGING_CLEAR_EVENTS = frozenset(
+    {
+        "outgoing",
+        "established",
+        "terminated",
+        "missed",
+        "canceled",
+        "busy_to_idle",
+        "rejected",
+    }
+)
+_UA_MAC_RE = re.compile(r"\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b")
 
 
 @dataclass
@@ -18,6 +39,7 @@ class PhoneData:
     """Snapshot of the phone state."""
 
     talking: bool
+    ringing: bool
     call_state: str
     phone: dict[str, Any]
     accounts: list[dict[str, Any]]
@@ -119,3 +141,56 @@ def new_accounts(
         seen.add(account_id)
         fresh.append(account)
     return fresh
+
+
+def ringing_after_event(
+    ringing_since: float | None, event: str, now: float
+) -> float | None:
+    """Return the new timestamp for a pushed call event."""
+    if event == "incoming":
+        return now
+    if event in _RINGING_CLEAR_EVENTS:
+        return None
+    return ringing_since
+
+
+def ringing_is_active(
+    ringing_since: float | None, now: float, timeout: float = RINGING_TIMEOUT
+) -> bool:
+    """Whether an incoming call is still ringing at ``now``."""
+    if ringing_since is None:
+        return False
+    return 0 <= now - ringing_since < timeout
+
+
+def call_state(talking: bool, ringing: bool) -> str:
+    """Combine the polled talking flag with the pushed ringing flag."""
+    if talking:
+        return "in_call"
+    if ringing:
+        return "ringing"
+    return "idle"
+
+
+def parse_phone_mac(user_agent: str | None) -> str | None:
+    """Extract the MAC address Yealink phones put in their User-Agent."""
+    if not user_agent:
+        return None
+    match = _UA_MAC_RE.search(user_agent)
+    if match is None:
+        return None
+    normalized = normalize_mac(match.group(0))
+    return normalized if is_mac(normalized) else None
+
+
+def push_source_trusted(
+    source_ip: str | None,
+    user_agent: str | None,
+    phone_ip: str | None,
+    known_macs: Iterable[str],
+) -> bool:
+    """Accept a push from the configured phone IP or from a known phone MAC."""
+    mac = parse_phone_mac(user_agent)
+    if mac is not None and mac in set(known_macs):
+        return True
+    return bool(phone_ip and source_ip and source_ip == phone_ip)

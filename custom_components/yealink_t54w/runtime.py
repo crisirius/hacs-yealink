@@ -20,6 +20,7 @@ class YealinkRuntime:
     coordinator: YealinkCoordinator
     syslog: SyslogReceiver | None
     previous_syslog: dict[str, str] | None
+    previous_action_urls: dict[str, str] | None = None
     dial_number: str = ""
     local_ip: str | None = None
     action_uri_added: bool = False

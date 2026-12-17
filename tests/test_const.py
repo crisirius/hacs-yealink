@@ -154,3 +154,30 @@ def test_with_known_mac_skips_values_that_are_not_macs() -> None:
     updated = const.with_known_mac({"host": "172.20.1.130"}, "172.20.1.130", "junk")
     assert "known_macs" not in updated
     assert updated["host"] == "172.20.1.130"
+
+
+def test_migrated_entry_data_normalises_stored_macs() -> None:
+    migrated = const.migrated_entry_data(
+        {
+            "host": "172.20.1.130",
+            "known_macs": ["80-5E-0C-E0-FB-73", "junk", "80:5e:0c:e0:fb:73"],
+        }
+    )
+    assert migrated["known_macs"] == ["805e0ce0fb73"]
+    assert migrated["host"] == "172.20.1.130"
+
+
+def test_migrated_entry_data_adds_a_webhook_id() -> None:
+    migrated = const.migrated_entry_data({"host": "172.20.1.130"})
+    assert len(migrated["webhook_id"]) == 64
+    assert int(migrated["webhook_id"], 16) >= 0
+
+
+def test_migrated_entry_data_keeps_an_existing_webhook_id() -> None:
+    migrated = const.migrated_entry_data({"webhook_id": "abc"})
+    assert migrated["webhook_id"] == "abc"
+
+
+def test_migrated_entry_data_drops_an_empty_webhook_id() -> None:
+    migrated = const.migrated_entry_data({"webhook_id": ""})
+    assert len(migrated["webhook_id"]) == 64

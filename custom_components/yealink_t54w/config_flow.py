@@ -28,17 +28,25 @@ from homeassistant.helpers.selector import (
 )
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 
-from .api import Yealink, YealinkError, is_wrong_password
+from .api import (
+    Yealink,
+    YealinkError,
+    is_wrong_password,
+    normalize_fingerprint,
+)
 from .const import (
     CONF_CONFIGURE_SYSLOG,
     CONF_ENABLE_CALL_CONTROL,
     CONF_ENABLE_HEADSET,
+    CONF_ENABLE_RINGING,
     CONF_HOST,
     CONF_PASSWORD,
     CONF_SCAN_INTERVAL,
     CONF_SYSLOG_PORT,
+    CONF_TLS_FINGERPRINT,
     CONF_USERNAME,
     CONF_VERIFY_TLS,
+    CONF_WEBHOOK_ID,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_SYSLOG_PORT,
     DEFAULT_VERIFY_TLS,
@@ -48,6 +56,7 @@ from .const import (
     MIN_SCAN_INTERVAL,
     MIN_SYSLOG_PORT,
     discovery_target,
+    new_webhook_id,
     normalize_mac,
     resolve_unique_id,
     with_known_mac,
@@ -123,6 +132,10 @@ def _option_fields(defaults: dict[str, Any]) -> dict[Any, Any]:
             CONF_CONFIGURE_SYSLOG,
             default=defaults.get(CONF_CONFIGURE_SYSLOG, True),
         ): cv.boolean,
+        vol.Optional(
+            CONF_ENABLE_RINGING,
+            default=defaults.get(CONF_ENABLE_RINGING, True),
+        ): cv.boolean,
     }
 
 
@@ -147,9 +160,47 @@ def _settings_schema(
             default=defaults.get(CONF_VERIFY_TLS, DEFAULT_VERIFY_TLS),
         )
     ] = cv.boolean
+    fields[
+        vol.Optional(
+            CONF_TLS_FINGERPRINT,
+            default=defaults.get(CONF_TLS_FINGERPRINT, ""),
+        )
+    ] = TextSelector()
     fields.update(_option_fields(defaults))
 
     return vol.Schema(fields)
+
+
+def _reconfigure_schema(defaults: dict[str, Any]) -> vol.Schema:
+    """Settings that can be changed without removing the entry."""
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_HOST, default=defaults.get(CONF_HOST, "")
+            ): cv.string,
+            vol.Required(
+                CONF_USERNAME, default=defaults.get(CONF_USERNAME, "admin")
+            ): cv.string,
+            vol.Optional(CONF_PASSWORD): PASSWORD_SELECTOR,
+            vol.Optional(
+                CONF_VERIFY_TLS,
+                default=defaults.get(CONF_VERIFY_TLS, DEFAULT_VERIFY_TLS),
+            ): cv.boolean,
+            vol.Optional(
+                CONF_TLS_FINGERPRINT,
+                default=defaults.get(CONF_TLS_FINGERPRINT, ""),
+            ): TextSelector(),
+        }
+    )
+
+
+def _parse_fingerprint(value: Any) -> tuple[str | None, bool]:
+    """Return (normalised fingerprint, valid).  Empty input is valid."""
+    raw = str(value or "").strip()
+    if not raw:
+        return None, True
+    normalized = normalize_fingerprint(raw)
+    return normalized, normalized is not None
 
 
 async def _async_local_networks(
@@ -191,7 +242,7 @@ async def _async_local_networks(
 class YealinkConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
     """Handle the UI setup."""
 
-    VERSION = 1
+    VERSION = 2
 
     def __init__(self) -> None:
         super().__init__()
@@ -348,6 +399,7 @@ class YealinkConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
                     entry.data[CONF_USERNAME],
                     user_input[CONF_PASSWORD],
                     entry.data.get(CONF_VERIFY_TLS, DEFAULT_VERIFY_TLS),
+                    entry.data.get(CONF_TLS_FINGERPRINT) or None,
                 )
             except YealinkError as exc:
                 errors["base"] = (
@@ -371,6 +423,65 @@ class YealinkConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
             description_placeholders={CONF_HOST: entry.data[CONF_HOST]},
         )
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
+        if entry is None:
+            return self.async_abort(reason="unknown")
+
+        if user_input is not None:
+            host = normalize_host(str(user_input[CONF_HOST]))
+            username = str(user_input[CONF_USERNAME])
+            password = str(user_input.get(CONF_PASSWORD) or entry.data[CONF_PASSWORD])
+            verify_tls = bool(
+                user_input.get(CONF_VERIFY_TLS, DEFAULT_VERIFY_TLS)
+            )
+            fingerprint, fingerprint_ok = _parse_fingerprint(
+                user_input.get(CONF_TLS_FINGERPRINT)
+            )
+            if not fingerprint_ok:
+                errors["base"] = "invalid_fingerprint"
+            else:
+                try:
+                    await self._async_validate(
+                        host, username, password, verify_tls, fingerprint
+                    )
+                except YealinkError as exc:
+                    errors["base"] = (
+                        "invalid_auth"
+                        if is_wrong_password(exc)
+                        else "cannot_connect"
+                    )
+                except Exception:  # noqa: BLE001
+                    _LOGGER.exception("Unexpected error while validating the phone")
+                    errors["base"] = "unknown"
+                else:
+                    data = {
+                        **entry.data,
+                        CONF_HOST: host,
+                        CONF_USERNAME: username,
+                        CONF_PASSWORD: password,
+                        CONF_VERIFY_TLS: verify_tls,
+                    }
+                    if fingerprint:
+                        data[CONF_TLS_FINGERPRINT] = fingerprint
+                    else:
+                        data.pop(CONF_TLS_FINGERPRINT, None)
+                    self.hass.config_entries.async_update_entry(entry, data=data)
+                    await self.hass.config_entries.async_reload(entry.entry_id)
+                    return self.async_abort(reason="reconfigure_successful")
+
+        defaults = dict(entry.data)
+        if user_input is not None:
+            defaults.update(user_input)
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=_reconfigure_schema(defaults),
+            errors=errors,
+        )
+
     @staticmethod
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
         return YealinkOptionsFlow()
@@ -390,48 +501,67 @@ class YealinkConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
         include_host: bool,
     ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
-        try:
-            info = await self._async_validate(
-                host,
-                user_input[CONF_USERNAME],
-                user_input[CONF_PASSWORD],
-                user_input[CONF_VERIFY_TLS],
-            )
-        except YealinkError as exc:
-            errors["base"] = (
-                "invalid_auth" if is_wrong_password(exc) else "cannot_connect"
-            )
-        except Exception:  # noqa: BLE001 - show a generic error to the user
-            _LOGGER.exception("Unexpected error while validating the phone")
-            errors["base"] = "unknown"
+        fingerprint, fingerprint_ok = _parse_fingerprint(
+            user_input.get(CONF_TLS_FINGERPRINT)
+        )
+        if not fingerprint_ok:
+            errors["base"] = "invalid_fingerprint"
         else:
-            unique_id = resolve_unique_id(
-                info.get("wui.device.mac") or "",
-                self._dhcp_mac,
-                self._host or host,
-            )
-            await self.async_set_unique_id(unique_id)
-            self._abort_if_unique_id_configured(updates={CONF_HOST: host})
+            try:
+                info = await self._async_validate(
+                    host,
+                    user_input[CONF_USERNAME],
+                    user_input[CONF_PASSWORD],
+                    user_input[CONF_VERIFY_TLS],
+                    fingerprint,
+                )
+            except YealinkError as exc:
+                errors["base"] = (
+                    "invalid_auth" if is_wrong_password(exc) else "cannot_connect"
+                )
+            except Exception:  # noqa: BLE001 - show a generic error to the user
+                _LOGGER.exception("Unexpected error while validating the phone")
+                errors["base"] = "unknown"
+            else:
+                unique_id = resolve_unique_id(
+                    info.get("wui.device.mac") or "",
+                    self._dhcp_mac,
+                    self._host or host,
+                )
+                await self.async_set_unique_id(unique_id)
+                self._abort_if_unique_id_configured(updates={CONF_HOST: host})
 
-            model = info.get("wui.device.phoneName") or self._model or "Yealink"
-            title = model if model.lower().startswith("yealink") else f"Yealink {model}"
+                model = info.get("wui.device.phoneName") or self._model or "Yealink"
+                title = (
+                    model
+                    if model.lower().startswith("yealink")
+                    else f"Yealink {model}"
+                )
 
-            return self.async_create_entry(
-                title=title,
-                data={
+                data: dict[str, Any] = {
                     CONF_HOST: host,
                     CONF_USERNAME: user_input[CONF_USERNAME],
                     CONF_PASSWORD: user_input[CONF_PASSWORD],
                     CONF_VERIFY_TLS: user_input[CONF_VERIFY_TLS],
-                },
-                options={
-                    CONF_SCAN_INTERVAL: user_input[CONF_SCAN_INTERVAL],
-                    CONF_ENABLE_CALL_CONTROL: user_input[CONF_ENABLE_CALL_CONTROL],
-                    CONF_ENABLE_HEADSET: user_input[CONF_ENABLE_HEADSET],
-                    CONF_SYSLOG_PORT: user_input[CONF_SYSLOG_PORT],
-                    CONF_CONFIGURE_SYSLOG: user_input[CONF_CONFIGURE_SYSLOG],
-                },
-            )
+                    CONF_WEBHOOK_ID: new_webhook_id(),
+                }
+                if fingerprint:
+                    data[CONF_TLS_FINGERPRINT] = fingerprint
+
+                return self.async_create_entry(
+                    title=title,
+                    data=data,
+                    options={
+                        CONF_SCAN_INTERVAL: user_input[CONF_SCAN_INTERVAL],
+                        CONF_ENABLE_CALL_CONTROL: user_input[
+                            CONF_ENABLE_CALL_CONTROL
+                        ],
+                        CONF_ENABLE_HEADSET: user_input[CONF_ENABLE_HEADSET],
+                        CONF_SYSLOG_PORT: user_input[CONF_SYSLOG_PORT],
+                        CONF_CONFIGURE_SYSLOG: user_input[CONF_CONFIGURE_SYSLOG],
+                        CONF_ENABLE_RINGING: user_input[CONF_ENABLE_RINGING],
+                    },
+                )
 
         return self.async_show_form(
             step_id=step_id,
@@ -448,6 +578,7 @@ class YealinkConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
         username: str,
         password: str,
         verify_tls: bool,
+        fingerprint: str | None = None,
     ) -> dict[str, Any]:
         def _validate() -> dict[str, Any]:
             client = Yealink(
@@ -455,6 +586,7 @@ class YealinkConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
                 username,
                 password,
                 verify_tls=verify_tls,
+                cert_fingerprint=fingerprint,
                 timeout=15.0,
             )
             client.login()

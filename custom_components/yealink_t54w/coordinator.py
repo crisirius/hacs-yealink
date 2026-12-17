@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
@@ -22,7 +24,16 @@ from .const import (
     pick,
     scan_interval,
 )
-from .model import PhoneData, map_accounts, map_wifi, parse_call, phone_info
+from .model import (
+    PhoneData,
+    call_state,
+    map_accounts,
+    map_wifi,
+    parse_call,
+    phone_info,
+    ringing_after_event,
+    ringing_is_active,
+)
 from .syslog import SyslogReceiver
 
 _LOGGER = logging.getLogger(__name__)
@@ -56,6 +67,8 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
         self._headset_cache: dict[str, Any] | None = None
         self._headset_time = 0.0
         self._poll_count = 0
+        self._ringing_lock = threading.Lock()
+        self._ringing_since: float | None = None
 
     # ------------------------------------------------------------------ update
 
@@ -126,11 +139,16 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
 
         headset = self._collect_headset(now)
         talking = as_bool(device.get("bTalking", False))
+        with self._ringing_lock:
+            if not ringing_is_active(self._ringing_since, now):
+                self._ringing_since = None
+            ringing = ringing_is_active(self._ringing_since, now)
         self._poll_count += 1
 
         return PhoneData(
             talking=talking,
-            call_state="in_call" if talking else "idle",
+            ringing=ringing,
+            call_state=call_state(talking, ringing),
             phone=phone_info(device, self.client.host),
             accounts=accounts,
             wifi=wifi,
@@ -138,6 +156,22 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
             last_call=self._calls[0] if self._calls else None,
             polled_at=datetime.now(timezone.utc),
             poll_count=self._poll_count,
+        )
+
+    def async_handle_call_event(self, event: str) -> None:
+        """Apply a pushed Action URL call event and notify listeners at once."""
+        now = time.time()
+        with self._ringing_lock:
+            self._ringing_since = ringing_after_event(self._ringing_since, event, now)
+            ringing = ringing_is_active(self._ringing_since, now)
+        data = self.data
+        if data is None:
+            return
+        state = call_state(data.talking, ringing)
+        if data.ringing == ringing and data.call_state == state:
+            return
+        self.async_set_updated_data(
+            replace(data, ringing=ringing, call_state=state)
         )
 
     # ----------------------------------------------------------------- headset

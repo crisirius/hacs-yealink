@@ -33,6 +33,7 @@ def snapshot(data: PhoneData | None) -> dict[str, Any] | None:
         return None
     return {
         "talking": data.talking,
+        "ringing": data.ringing,
         "call_state": data.call_state,
         "phone": dict(data.phone),
         "accounts": [dict(account) for account in data.accounts],

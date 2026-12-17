@@ -39,7 +39,7 @@ SENSORS: tuple[YealinkSensorDescription, ...] = (
     YealinkSensorDescription(
         key="status",
         device_class=SensorDeviceClass.ENUM,
-        options=["idle", "in_call"],
+        options=["idle", "ringing", "in_call"],
         icon="mdi:phone",
         value_fn=lambda data: data.call_state,
     ),

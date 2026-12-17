@@ -6,6 +6,53 @@ same release.
 Alle wesentlichen Änderungen, neueste zuerst. Beide Sprachen beschreiben
 dasselbe Release.
 
+## 1.5.0 – 2026-12-17
+
+**English**
+
+- **Ringing status:** new `ringing` binary sensor and `ringing` call status. The
+  integration configures the phone's Action URLs (`AUIncomingCall` and the
+  clearing call events) to a Home Assistant webhook, verifies the source by
+  phone IP or known MAC, updates the state immediately and restores the
+  previous Action URLs on unload. Can be disabled with the `enable_ringing`
+  option
+- **Reconfigure flow:** change host, username, password and TLS settings of an
+  existing entry without removing it
+- **TLS certificate pinning:** optional SHA-256 fingerprint of the phone
+  certificate in setup and reconfigure, so self-signed phones can be verified
+  instead of disabling TLS verification completely
+- **Config entry migration:** schema version 2; existing entries are migrated
+  automatically (normalises known MACs, adds the webhook ID)
+- **Tests:** Home Assistant test harness with config flow, reauth, reconfigure,
+  DHCP and migration tests, coordinator tests, setup/unload tests and Action
+  URL/ringing push tests
+- **Project:** committed `AGENTS.md` and `ToDo.md`, Dependabot for GitHub Actions
+  and pip, release consistency tests and tag/manifest check in CI, corrected
+  the 1.4.0 changelog date
+
+**Deutsch**
+
+- **Klingel-Status:** neuer Binary Sensor `ringing` („Klingelt“) und
+  Anrufstatus `ringing`. Die Integration trägt die Action-URLs des Telefons
+  (`AUIncomingCall` und die beendenden Anrufereignisse) auf einen
+  Home-Assistant-Webhook ein, prüft die Quelle über Telefon-IP oder bekannte
+  MAC, aktualisiert den Status sofort und stellt die vorherigen Action-URLs
+  beim Entladen wieder her. Über die Option `enable_ringing` abschaltbar
+- **Reconfigure-Flow:** Host, Benutzername, Passwort und TLS-Einstellungen
+  eines bestehenden Eintrags ändern, ohne ihn zu entfernen
+- **TLS-Zertifikat-Pinning:** optionaler SHA-256-Fingerprint des
+  Telefon-Zertifikats bei Einrichtung und Reconfigure, damit selbstsignierte
+  Telefone geprüft statt TLS komplett abgeschaltet werden können
+- **Konfigurationseintrag-Migration:** Schema-Version 2; bestehende Einträge
+  werden automatisch migriert (normalisiert bekannte MACs, ergänzt die
+  Webhook-ID)
+- **Tests:** Home-Assistant-Test-Harness mit Config-Flow-, Reauth-, Reconfigure-,
+  DHCP- und Migrationstests, Coordinator-Tests, Setup/Unload-Tests sowie
+  Action-URL-/Klingel-Push-Tests
+- **Projekt:** `AGENTS.md` und `ToDo.md` eingecheckt, Dependabot für GitHub
+  Actions und pip, Release-Konsistenztests und Tag-/Manifest-Prüfung in der CI,
+  Changelog-Datum von 1.4.0 korrigiert
+
 ## 1.4.0 – 2026-12-17
 
 **English**

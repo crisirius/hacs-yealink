@@ -12,10 +12,13 @@ handling (RSA login, CSRF token, request framing) in sync with that toolset.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import http.client
 import http.cookiejar
 import json
 import random
+import re
 import ssl
 import urllib.error
 import urllib.parse
@@ -82,6 +85,57 @@ def _rsa_encrypt(message: str, n_hex: str, e_hex: str) -> str:
     return cipher.to_bytes(k, "big").hex()
 
 
+def normalize_fingerprint(value: str | None) -> str | None:
+    """Return a lowercase SHA-256 fingerprint without separators, or None."""
+    if not value:
+        return None
+    cleaned = re.sub(r"[\s:\-]", "", value.strip().lower())
+    if not re.fullmatch(r"[0-9a-f]{64}", cleaned):
+        return None
+    return cleaned
+
+
+def fingerprint_matches(certificate: bytes, expected: str) -> bool:
+    """Compare a DER certificate with a SHA-256 fingerprint."""
+    normalized = normalize_fingerprint(expected)
+    if normalized is None or not certificate:
+        return False
+    digest = hashlib.sha256(certificate).hexdigest()
+    return hmac.compare_digest(digest, normalized)
+
+
+class _FingerprintHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, host: str, *, fingerprint: str, **kwargs: Any) -> None:
+        super().__init__(host, **kwargs)
+        self._fingerprint = fingerprint
+
+    def connect(self) -> None:
+        super().connect()
+        cert = self.sock.getpeercert(binary_form=True)
+        if not cert or not fingerprint_matches(cert, self._fingerprint):
+            self.sock.close()
+            raise ssl.SSLCertVerificationError(
+                "phone certificate does not match the configured fingerprint"
+            )
+
+
+class _FingerprintHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, context: ssl.SSLContext, fingerprint: str) -> None:
+        super().__init__(context=context)
+        self._fp_context = context
+        self._fingerprint = fingerprint
+
+    def https_open(self, req: urllib.request.Request) -> Any:
+        return self.do_open(
+            lambda host, **kwargs: _FingerprintHTTPSConnection(
+                host, fingerprint=self._fingerprint, **kwargs
+            ),
+            req,
+            context=self._fp_context,
+            check_hostname=None,
+        )
+
+
 class Yealink:
     def __init__(
         self,
@@ -92,6 +146,7 @@ class Yealink:
         scheme: str = "https",
         timeout: float = 10.0,
         verify_tls: bool = False,
+        cert_fingerprint: str | None = None,
     ):
         self.host = host
         self.username = username
@@ -100,6 +155,13 @@ class Yealink:
         self.timeout = timeout
 
         self.verify_tls = verify_tls
+        if cert_fingerprint:
+            normalized = normalize_fingerprint(cert_fingerprint)
+            if normalized is None:
+                raise YealinkError("invalid TLS certificate fingerprint")
+            self.cert_fingerprint: str | None = normalized
+        else:
+            self.cert_fingerprint = None
         self.csrf_token: str | None = None
         self._jar = http.cookiejar.CookieJar()
         # Built lazily: creating the SSL context reads the CA bundle from disk,
@@ -110,11 +172,21 @@ class Yealink:
         """Return the HTTP opener, creating it on first use."""
         if self._opener is None:
             ctx = ssl.create_default_context()
-            if not self.verify_tls:
+            if self.cert_fingerprint:
+                # The phone uses a self-signed certificate, so the exact
+                # certificate is pinned instead of trusting any CA.
                 ctx.check_hostname = False
                 ctx.verify_mode = ssl.CERT_NONE
+                handler: urllib.request.HTTPSHandler = _FingerprintHTTPSHandler(
+                    ctx, self.cert_fingerprint
+                )
+            else:
+                if not self.verify_tls:
+                    ctx.check_hostname = False
+                    ctx.verify_mode = ssl.CERT_NONE
+                handler = urllib.request.HTTPSHandler(context=ctx)
             self._opener = urllib.request.build_opener(
-                urllib.request.HTTPSHandler(context=ctx),
+                handler,
                 urllib.request.HTTPCookieProcessor(self._jar),
             )
         return self._opener

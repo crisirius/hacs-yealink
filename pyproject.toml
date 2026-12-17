@@ -2,6 +2,7 @@
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-q"
+asyncio_mode = "auto"
 
 [tool.ruff]
 target-version = "py312"
@@ -13,7 +14,23 @@ select = ["E", "F", "I", "W", "B"]
 [tool.mypy]
 python_version = "3.12"
 files = ["custom_components/yealink_t54w", "tests"]
+mypy_path = "."
+explicit_package_bases = true
 ignore_missing_imports = true
 warn_unused_ignores = true
 no_implicit_optional = true
 check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = [
+    "homeassistant",
+    "homeassistant.*",
+    "pytest_homeassistant_custom_component",
+    "pytest_homeassistant_custom_component.*",
+    "pytest",
+    "pytest.*",
+    "voluptuous",
+    "aiohttp",
+    "aiohttp.*",
+]
+follow_imports = "skip"

@@ -305,3 +305,38 @@ def test_oversized_response_is_rejected() -> None:
 
     with pytest.raises(api.YealinkError, match="too large"):
         client.info(["wui.device"])
+
+
+def test_normalize_fingerprint_accepts_separators_and_case() -> None:
+    raw = "AB:" * 31 + "AB"
+    assert api.normalize_fingerprint(raw) == "ab" * 32
+    assert api.normalize_fingerprint("-".join(["cd"] * 32)) == "cd" * 32
+    assert api.normalize_fingerprint(" ".join(["EF"] * 32)) == "ef" * 32
+
+
+def test_normalize_fingerprint_rejects_invalid_values() -> None:
+    assert api.normalize_fingerprint("") is None
+    assert api.normalize_fingerprint("not-a-fingerprint") is None
+    assert api.normalize_fingerprint("ab" * 31) is None
+    assert api.normalize_fingerprint("zz" * 32) is None
+
+
+def test_fingerprint_matches_the_certificate_digest() -> None:
+    import hashlib
+
+    certificate = b"der-certificate-bytes"
+    digest = hashlib.sha256(certificate).hexdigest()
+    assert api.fingerprint_matches(certificate, digest)
+    assert api.fingerprint_matches(certificate, digest.upper())
+    assert not api.fingerprint_matches(certificate, "00" * 32)
+
+
+def test_client_rejects_an_invalid_certificate_fingerprint() -> None:
+    with pytest.raises(api.YealinkError):
+        api.Yealink("phone", cert_fingerprint="nope")
+
+
+def test_client_normalizes_the_certificate_fingerprint() -> None:
+    client = api.Yealink("phone", cert_fingerprint="AB:" * 31 + "AB")
+
+    assert client.cert_fingerprint == "ab" * 32

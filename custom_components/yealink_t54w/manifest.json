@@ -1,6 +1,10 @@
 {
   "domain": "yealink_t54w",
   "name": "Yealink T5x Phone",
+  "dependencies": [
+    "http",
+    "webhook"
+  ],
   "after_dependencies": [
     "network"
   ],
@@ -51,5 +55,5 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/crisirius/hacs-yealink/issues",
   "requirements": [],
-  "version": "1.4.0"
+  "version": "1.5.0"
 }

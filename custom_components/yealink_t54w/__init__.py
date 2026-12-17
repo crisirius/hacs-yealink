@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import logging
+import socket
 from typing import Any
 
 import voluptuous as vol
+from aiohttp import web
+from homeassistant.components import webhook
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -18,21 +21,29 @@ from homeassistant.helpers import config_validation as cv
 
 from .api import Yealink, YealinkError, is_wrong_password
 from .const import (
+    ACTION_URL_EVENTS,
     ATTR_ENTRY_ID,
     CONF_CONFIGURE_SYSLOG,
     CONF_ENABLE_CALL_CONTROL,
     CONF_ENABLE_HEADSET,
+    CONF_ENABLE_RINGING,
     CONF_HOST,
     CONF_PASSWORD,
+    CONF_TLS_FINGERPRINT,
     CONF_USERNAME,
     CONF_VERIFY_TLS,
+    CONF_WEBHOOK_ID,
     DOMAIN,
     call_control_enabled,
     is_mac,
+    known_macs,
+    migrated_entry_data,
+    new_webhook_id,
     normalize_mac,
     syslog_port,
 )
 from .coordinator import YealinkCoordinator
+from .model import push_source_trusted
 from .netutil import local_ip_for_host
 from .runtime import YealinkRuntime
 from .syslog import SyslogReceiver, async_start_syslog
@@ -73,16 +84,37 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     return True
 
 
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Migrate an old config entry to the current schema."""
+    if entry.version > 2:
+        _LOGGER.error(
+            "Cannot migrate %s from unknown version %s", entry.title, entry.version
+        )
+        return False
+    if entry.version < 2:
+        hass.config_entries.async_update_entry(
+            entry,
+            data=migrated_entry_data(entry.data),
+            version=2,
+        )
+        _LOGGER.info("Migrated %s to config entry version 2", entry.title)
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up one phone from a config entry."""
     host = entry.data[CONF_HOST]
-    client = Yealink(
-        host,
-        entry.data[CONF_USERNAME],
-        entry.data[CONF_PASSWORD],
-        verify_tls=bool(entry.data.get(CONF_VERIFY_TLS, False)),
-        timeout=15.0,
-    )
+    try:
+        client = Yealink(
+            host,
+            entry.data[CONF_USERNAME],
+            entry.data[CONF_PASSWORD],
+            verify_tls=bool(entry.data.get(CONF_VERIFY_TLS, False)),
+            cert_fingerprint=entry.data.get(CONF_TLS_FINGERPRINT) or None,
+            timeout=15.0,
+        )
+    except YealinkError as exc:
+        raise ConfigEntryNotReady(f"Invalid TLS configuration: {exc}") from exc
 
     try:
         await hass.async_add_executor_job(client.login)
@@ -98,12 +130,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if is_mac(mac) and not entry.unique_id:
         hass.config_entries.async_update_entry(entry, unique_id=mac)
 
-    # Register this only after the unique ID is settled; updating the entry
-    # triggers the listener, which would otherwise reload an entry that is
-    # still being set up.
+    options = entry.options
+    ringing_enabled = bool(options.get(CONF_ENABLE_RINGING, True))
+    webhook_id: str | None = entry.data.get(CONF_WEBHOOK_ID)
+    if ringing_enabled and not webhook_id:
+        webhook_id = new_webhook_id()
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_WEBHOOK_ID: webhook_id}
+        )
+
+    # Register this only after unique ID and webhook ID are settled; updating
+    # the entry triggers the listener, which would otherwise reload an entry
+    # that is still being set up.
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
 
-    options = entry.options
     syslog: SyslogReceiver | None = None
     previous_syslog: dict[str, str] | None = None
 
@@ -130,6 +170,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         except YealinkError as exc:
             _LOGGER.warning("Could not update the Action URI allow list: %s", exc)
 
+    previous_action_urls: dict[str, str] | None = None
+    if ringing_enabled and webhook_id:
+        http_port = getattr(getattr(hass, "http", None), "server_port", 8123)
+        base_url = await hass.async_add_executor_job(
+            _webhook_base_url, host, int(http_port or 8123)
+        )
+        if base_url is None:
+            _LOGGER.warning(
+                "Could not determine the local address for ringing events; "
+                "the phone's Action URLs were not configured"
+            )
+        else:
+            previous_action_urls = await hass.async_add_executor_job(
+                _configure_phone_action_urls, client, base_url, webhook_id
+            )
+
     coordinator = YealinkCoordinator(hass, entry, client, syslog)
     try:
         await coordinator.async_config_entry_first_refresh()
@@ -147,6 +203,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     "allow list: %s",
                     exc,
                 )
+        if previous_action_urls:
+            try:
+                await hass.async_add_executor_job(
+                    _restore_phone_action_urls, client, previous_action_urls
+                )
+            except YealinkError as exc:
+                _LOGGER.warning(
+                    "Could not restore the phone Action URL settings: %s", exc
+                )
         if previous_syslog:
             try:
                 await hass.async_add_executor_job(
@@ -162,9 +227,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         coordinator=coordinator,
         syslog=syslog,
         previous_syslog=previous_syslog,
+        previous_action_urls=previous_action_urls,
         local_ip=action_uri_ip,
         action_uri_added=action_uri_added,
     )
+
+    if ringing_enabled and webhook_id:
+        phone_ip = await hass.async_add_executor_job(_resolve_phone_ip, host)
+        trusted_macs = known_macs(entry.unique_id, entry.data)
+        webhook.async_register(
+            hass,
+            DOMAIN,
+            f"Yealink {entry.title}",
+            webhook_id,
+            _make_ringing_handler(entry, coordinator, phone_ip, trusted_macs),
+            allowed_methods=("GET", "POST"),
+            local_only=False,
+        )
+        entry.async_on_unload(lambda: webhook.async_unregister(hass, webhook_id))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
@@ -189,6 +269,17 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     "Could not remove Home Assistant from the Action URI "
                     "allow list: %s",
                     exc,
+                )
+        if runtime.previous_action_urls:
+            try:
+                await hass.async_add_executor_job(
+                    _restore_phone_action_urls,
+                    runtime.client,
+                    runtime.previous_action_urls,
+                )
+            except YealinkError as exc:
+                _LOGGER.warning(
+                    "Could not restore the phone Action URL settings: %s", exc
                 )
         if runtime.previous_syslog:
             try:
@@ -335,3 +426,85 @@ def _configure_phone_syslog(
 
 def _restore_phone_syslog(client: Yealink, previous: dict[str, str]) -> None:
     client.write_config(previous, page="SettingConfig")
+
+
+def _webhook_base_url(host: str, http_port: int) -> str | None:
+    """Return the local HTTP URL the phone can call for Action URL events."""
+    ip = local_ip_for_host(host)
+    if not ip:
+        return None
+    return f"http://{ip}:{http_port}"
+
+
+def _resolve_phone_ip(host: str) -> str | None:
+    """Resolve the configured phone host to an IPv4 address for push checks."""
+    hostname = host.split(":", 1)[0] if host.count(":") == 1 else host
+    try:
+        return socket.gethostbyname(hostname)
+    except OSError:
+        return None
+
+
+def _configure_phone_action_urls(
+    client: Yealink, base_url: str, webhook_id: str
+) -> dict[str, str] | None:
+    """Point the phone's Action URLs at the Home Assistant webhook.
+
+    Returns the previous values when something was changed so they can be
+    restored on unload.
+    """
+    wanted = {
+        key: f"{base_url}/api/webhook/{webhook_id}?event={event}"
+        for key, event in ACTION_URL_EVENTS.items()
+    }
+    try:
+        current = client.read_config(list(wanted), page="FeaturesActionUrl")
+    except YealinkError as exc:
+        _LOGGER.warning("Could not read the phone Action URL settings: %s", exc)
+        return None
+
+    previous = {key: str(current.get(key) or "") for key in wanted}
+    if all(previous[key] == value for key, value in wanted.items()):
+        return None
+
+    try:
+        client.write_config(wanted, page="FeaturesActionUrl")
+    except YealinkError as exc:
+        _LOGGER.warning("Could not update the phone Action URL settings: %s", exc)
+        return None
+
+    _LOGGER.info("Pointed the phone's Action URLs at Home Assistant")
+    return previous
+
+
+def _restore_phone_action_urls(client: Yealink, previous: dict[str, str]) -> None:
+    client.write_config(previous, page="FeaturesActionUrl")
+
+
+def _make_ringing_handler(
+    entry: ConfigEntry,
+    coordinator: YealinkCoordinator,
+    phone_ip: str | None,
+    trusted_macs: set[str],
+):
+    async def handle(
+        hass: HomeAssistant, webhook_id: str, request: web.Request
+    ) -> web.Response:
+        if not push_source_trusted(
+            request.remote,
+            request.headers.get("User-Agent"),
+            phone_ip,
+            trusted_macs,
+        ):
+            _LOGGER.warning(
+                "Rejected Yealink call event from %s for %s",
+                request.remote,
+                entry.title,
+            )
+            return web.Response(status=200, text="OK")
+        event = str(request.query.get("event") or "")
+        if event:
+            coordinator.async_handle_call_event(event)
+        return web.Response(status=200, text="OK")
+
+    return handle

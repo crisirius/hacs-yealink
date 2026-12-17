@@ -12,6 +12,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .const import CONF_ENABLE_RINGING
 from .coordinator import YealinkCoordinator
 from .entity import (
     YealinkAccountEntity,
@@ -32,6 +33,9 @@ async def async_setup_entry(
         OnlineBinarySensor(coordinator, entry),
         TalkingBinarySensor(coordinator, entry),
     ]
+
+    if entry.options.get(CONF_ENABLE_RINGING, True):
+        entities.append(RingingBinarySensor(coordinator, entry))
 
     if runtime.syslog is not None:
         entities.append(HeadsetConnectedBinarySensor(coordinator, entry))
@@ -80,6 +84,20 @@ class TalkingBinarySensor(YealinkEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool:
         return self.coordinator.data.talking
+
+
+class RingingBinarySensor(YealinkEntity, BinarySensorEntity):
+    """Whether the phone is ringing for an incoming call."""
+
+    _attr_translation_key = "ringing"
+    _attr_icon = "mdi:phone-ring"
+
+    def __init__(self, coordinator: YealinkCoordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, "ringing")
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.data.ringing
 
 
 class AccountRegisteredBinarySensor(YealinkAccountEntity, BinarySensorEntity):

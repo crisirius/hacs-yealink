@@ -3,16 +3,16 @@
 **English** – Local Home Assistant integration for Yealink T5x phones (tested
 with the **T54W**, firmware `96.87.0.15` and `96.87.0.28`). It talks directly
 to the phone's unofficial web API: no cloud, no MQTT broker and no separate
-monitor process. It provides online and talking state, firmware/MAC/IP data,
-Wi-Fi, SIP line registration, the latest call, optional Bluetooth headset
+monitor process. It provides online, talking and ringing state, firmware/MAC/IP
+data, Wi-Fi, SIP line registration, the latest call, optional Bluetooth headset
 detection over syslog, and call control (dial, hang up, reboot) through
 buttons, services and a text entity.
 
 **Deutsch** – Lokale Home-Assistant-Integration für Yealink-T5x-Telefone
 (getestet mit dem **T54W**, Firmware `96.87.0.15` und `96.87.0.28`). Sie
 spricht die inoffizielle Web-API des Telefons direkt an: ohne Cloud, ohne
-MQTT-Broker und ohne zusätzlichen Monitor-Prozess. Sie liefert Online- und
-Gesprächsstatus, Firmware-/MAC-/IP-Daten, WLAN, SIP-Leitungsregistrierung,
+MQTT-Broker und ohne zusätzlichen Monitor-Prozess. Sie liefert Online-, Gesprächs-
+und Klingelstatus, Firmware-/MAC-/IP-Daten, WLAN, SIP-Leitungsregistrierung,
 den letzten Anruf, optionale Bluetooth-Headset-Erkennung per Syslog sowie
 Anrufsteuerung (wählen, auflegen, neustarten) über Buttons, Services und eine
 Text-Entity.
@@ -21,7 +21,7 @@ Text-Entity.
 
 - **Einrichtung:** IP-Adresse manuell eingeben oder das lokale Netzwerk
   automatisch durchsuchen; zusätzlich DHCP-Erkennung
-- **Status:** online/offline, im Gespräch, Anrufstatus
+- **Status:** online/offline, im Gespräch, klingelt, Anrufstatus
 - **Gerät:** Firmware, Hardware, MAC, IP-Adresse
 - **WLAN:** SSID und Signalstärke
 - **SIP-Leitungen:** Registrierungsstatus und Nummer je konfiguriertem Account
@@ -31,6 +31,10 @@ Text-Entity.
 - **Automatischer Re-Login:** nach einem Telefon-Neustart meldet sich die
   Integration mit den gespeicherten Zugangsdaten selbst wieder an
 - **Reauth-Flow:** bei falschem/geändertem Passwort fragt Home Assistant nach
+- **Reconfigure-Flow:** Host, Zugangsdaten und TLS-Einstellungen eines
+  bestehenden Eintrags ändern, ohne ihn zu entfernen
+- **Klingel-Erkennung:** Das Telefon meldet eingehende Anrufe per Action-URL an
+  Home Assistant (abschaltbar)
 
 ## Voraussetzungen
 
@@ -76,11 +80,13 @@ bestätigt werden.
 | Benutzername | meist `admin` |
 | Passwort | Web-Passwort des Telefons |
 | TLS-Zertifikat prüfen | standardmäßig aus (Yealink nutzt ein selbstsigniertes Zertifikat) |
+| TLS-Zertifikat-Fingerprint | optionaler SHA-256-Fingerprint zum Pinning des selbstsignierten Zertifikats (Alternative zur Prüfung) |
 | Abfrageintervall | Standard 30 s, erlaubt 10–600 s |
 | Anrufsteuerung | Dial-/Hangup-Services, Buttons und Dial-Entity (deaktiviert diese vollständig) |
 | Headset per Syslog | UDP-Listener für die Bluetooth-Erkennung |
 | Syslog-UDP-Port | Standard `5514` |
 | Telefon-Syslog umstellen | trägt die HA-IP automatisch im Telefon ein |
+| Klingeln per Action-URL | trägt die Action-URLs des Telefons auf den HA-Webhook ein (Standard an) |
 
 Nach dem Speichern wird das Gerät samt Entities angelegt. Die Zugangsdaten
 liegen in der HA-Konfigurationsdatenbank (`.storage/core.config_entries`),
@@ -115,8 +121,9 @@ Gerätenamen abgeleitet, z. B. `sensor.yealink_t54w_firmware`.
 
 | Entity | Typ | Beschreibung |
 |---|---|---|
-| Anrufstatus | Sensor | `Bereit` / `Im Gespräch` |
+| Anrufstatus | Sensor | `Bereit` / `Klingelt` / `Im Gespräch` |
 | Im Gespräch | Binary Sensor | aktuell aktiver Anruf |
+| Klingelt | Binary Sensor | eingehender Anruf läutet (per Action-URL-Push) |
 | Online | Binary Sensor | letzter Poll erfolgreich |
 | Firmware, IP-Adresse | Sensor (diagnostic) | Gerätedaten |
 | WLAN-SSID, WLAN-Signal | Sensor | WLAN-Status |
@@ -193,6 +200,35 @@ Der integrierte UDP-Listener wertet diese Zeile aus.
 - Ohne Syslog werden keine Headset-Entities angelegt; alles andere
   funktioniert weiter.
 
+## Klingel-Erkennung (Action URL)
+
+Die Web-API des Telefons kennt keinen „klingelt“-Zustand. Stattdessen trägt
+die Integration – wenn **Klingeln per Action-URL** aktiviert ist (Standard) –
+die Action-URLs des Telefons unter **Features → Action URL** für die
+Anrufereignisse ein:
+
+| Telefon-Einstellung | Ereignis |
+|---|---|
+| `AUIncomingCall` | eingehender Anruf (setzt `ringing`) |
+| `AUCallOut`, `AUEstablished`, `AUTerminated`, `AUMissedCall`, `AUCallRemoteCanceled`, `AUBusyToIdle`, `AURejectIncomingCall` | beendet den Klingelzustand |
+
+Die URLs zeigen auf `http://<HA-LAN-IP>:<HA-Port>/api/webhook/<webhook_id>?event=…`.
+Die Integration prüft die Quelle über die konfigurierte Telefon-IP oder die
+bekannte Telefon-MAC aus dem User-Agent. Vorherige Action-URLs werden gemerkt
+und beim Entladen wiederhergestellt. Ein Klingelzustand, dessen Beenden-
+Ereignis verloren geht, verfällt nach 180 Sekunden automatisch; der nächste
+Poll setzt den Status dann zurück.
+
+- **Voraussetzung:** Das Telefon muss die Home-Assistant-Weboberfläche per
+  HTTP auf dem konfigurierten Port erreichen (im selben LAN normalerweise
+  automatisch). Bei Docker-Bridge-Netzwerk den HA-Port veröffentlichen bzw.
+  die Integration mit Host-Netzwerk betreiben.
+- Wer die Action-URLs des Telefons anderweitig nutzt, kann die Option
+  **Klingeln per Action-URL** in den Optionen deaktivieren; dann bleiben die
+  eigenen URLs unverändert.
+- Der Binary Sensor **Klingelt** wird nur bei aktivierter Option angelegt;
+  der Anrufstatus zeigt `Klingelt` ebenfalls nur mit aktiviertem Push.
+
 ## Anrufsteuerung und Action-URI-Allowlist
 
 Web-Wählen und Auflegen sind im Telefon **Action URIs**. Das Telefon führt sie
@@ -209,8 +245,10 @@ IP manuell im Telefon-Webinterface eintragen.
 
 - **TLS-Prüfung:** standardmäßig aus, weil das Telefon ein selbstsigniertes
   Zertifikat nutzt. Wer dem Zertifikat vertraut, aktiviert die Prüfung bei der
-  Einrichtung; ohne Prüfung ist ein LAN-MITM beim RSA-Schlüssel und damit beim
-  Admin-Passwort möglich.
+  Einrichtung. Alternativ kann ein **SHA-256-Fingerprint** des Telefon-
+  Zertifikats hinterlegt werden (Einrichtung/Reconfigure), der genau dieses
+  Zertifikat pinnt. Ohne Prüfung oder Pinning ist ein LAN-MITM beim
+  RSA-Schlüssel und damit beim Admin-Passwort möglich.
 - **Passwort:** wird nur im Config-Entry gespeichert (HA-Standard,
   `.storage/core.config_entries`) und nie geloggt. Es ist das
   Telefon-**Admin**-Passwort, also voller Zugriff auf das Webinterface.
@@ -218,18 +256,23 @@ IP manuell im Telefon-Webinterface eintragen.
   Telefon-IP, damit benachbarte Geräte keinen Headset-Status melden. Da
   UDP-Quelladressen im LAN fälschbar sind, ist das eine Plausibilitätsprüfung,
   keine kryptografische Authentifizierung. Syslog ist unverschlüsselt (UDP).
+- **Klingel-Webhook:** Jeder Eintrag nutzt eine zufällige, 64-stellige
+  Webhook-ID; eingehende Aufrufe werden zusätzlich auf die Telefon-IP oder,
+  nach einem IP-Wechsel, auf die bekannte Telefon-MAC im User-Agent geprüft.
+  Der Webhook antwortet immer mit HTTP 200 und ändert nur den Klingelstatus.
 - **Action-URI-Allowlist:** Die HA-IP wird beim Einrichten eingetragen und beim
   Entladen wieder entfernt. Eine vorhandene `any`-Regel bleibt unberührt.
 - **Angriffsfläche:** Wer Home Assistant übernimmt, hat auch das
   Telefon-Passwort. HA sollte deshalb nicht ungeschützt aus dem Internet
   erreichbar sein (Cloudflared/Reverse Proxy nur mit Auth).
 - Die Integration ändert Telefon-Einstellungen nur dort, wo es muss
-  (Syslog-Ziel, Action-URI-Allowlist) und stellt das Syslog-Ziel beim Entladen
-  zurück.
+  (Syslog-Ziel, Action-URI-Allowlist, Action-URLs für Klingeln) und stellt
+  Syslog-Ziel und Action-URLs beim Entladen wieder her.
 
 ## Bekannte Einschränkungen
 
-- Nur Polling, keine Push-Verbindung. Das Intervall bestimmt die Verzögerung.
+- Status wird gepollt; das Intervall bestimmt die Verzögerung. Nur das
+  Klingel-Ereignis kommt zusätzlich per Action-URL-Push (Webhook) sofort an.
 - Getestet mit T54W / `96.87.0.15` und `96.87.0.28`; andere T5x-Modelle können
   abweichen.
 - Headset-Erkennung benötigt Syslog (UDP, unverschlüsselt).
@@ -270,6 +313,9 @@ wird **nicht mehr benötigt** und läuft nicht mehr.
 | Telefon wird trotz Eintrag erneut als neu erkannt | Das Telefon meldet pro Schnittstelle eine andere MAC (z. B. LAN und WLAN). Die Integration erkennt es über die bereits bekannten MACs oder die IP wieder; die Meldung lässt sich gefahrlos ignorieren |
 | Gleiches gilt nach IP-Wechsel / Same after IP change | Beim ersten Abgleich über die alte IP wird die neue MAC gelernt; danach greift der MAC-Abgleich auch bei neuer IP. Wird dieselbe IP später von einem *anderen* Telefon belegt (bevor dessen MAC bekannt ist), kann die Zuordnung einmalig falsch greifen. / The new MAC is learned on the first host match; afterwards MAC matching works after IP changes. If a different phone later reuses the same IP before its MAC is known, the match can be wrong once. |
 | Dial endet mit `ret: failed` | Action-URI-Allowlist prüfen (siehe oben) |
+| Klingelt-Entities fehlen | Option **Klingeln per Action-URL** aktiviert? |
+| Klingelt bleibt aus | Erreicht das Telefon die HA-IP auf dem HTTP-Port? Action-URLs unter **Features → Action URL** prüfen; Firewall/Docker-Port |
+| Eigene Action-URLs überschrieben | Integration stellt sie beim Entladen wieder her; Option **Klingeln per Action-URL** deaktivieren und Eintrag neu laden |
 | Headset-Entities fehlen | Syslog deaktiviert, Port belegt oder UDP blockiert |
 | Headset bleibt „unbekannt“ | Telefon sendet kein Syslog an HA; Port/Firewall prüfen |
 | Nach Telefon-Neustart kurz `offline` | normal; die Integration loggt sich selbst wieder ein |
@@ -287,22 +333,22 @@ logger:
 
 ```text
 custom_components/yealink_t54w/
-├── __init__.py        Setup, Services, Syslog-Konfiguration
+├── __init__.py        Setup, Services, Syslog-/Action-URL-Konfiguration, Webhook
 ├── api.py             Web-API-Client (nur Standardbibliothek)
-├── binary_sensor.py   Online, Im Gespräch, Leitung, Headset
+├── binary_sensor.py   Online, Im Gespräch, Klingelt, Leitung, Headset
 ├── brand/             Icon für Home Assistant
 ├── button.py          Auflegen, Neustart
-├── config_flow.py     Einrichtung, Reauth, Optionen
+├── config_flow.py     Einrichtung, Reauth, Reconfigure, Optionen, Migration
 ├── const.py           Konstanten
 ├── coordinator.py     Polling + automatischer Re-Login
 ├── discovery.py       Netzwerksuche nach Yealink-Telefonen
 ├── diagnostics.py     redigierte Diagnoseausgabe
 ├── entity.py          gemeinsame Gerätezuordnung
 ├── manifest.json
-├── model.py           reine Antwort-Abbildung (ohne Home Assistant)
+├── model.py           reine Antwort-Abbildung und Klingel-Statelogik (ohne Home Assistant)
 ├── netutil.py         Netzwerk-Helfer (ohne Home Assistant)
 ├── runtime.py         Laufzeitobjekte eines Eintrags
-├── sensor.py          Status, Gerät, WLAN, Anrufliste, Headset
+├── sensor.py          Status (inkl. Klingelt), Gerät, WLAN, Anrufliste, Headset
 ├── services.yaml
 ├── strings.json
 ├── syslog.py          UDP-Listener für die Headset-Erkennung
@@ -316,17 +362,19 @@ Syntaxprüfung:
 python3 -m compileall custom_components/yealink_t54w
 ```
 
-Tests und Lint:
+Tests und Lint (Python 3.13 für die Home-Assistant-Testumgebung):
 
 ```bash
-python3 -m venv .venv
+python3.13 -m venv .venv
 .venv/bin/pip install -r requirements_test.txt
 .venv/bin/ruff check custom_components tests
+.venv/bin/python -m mypy
 .venv/bin/python -m pytest
 ```
 
 Die GitHub-Workflows prüfen bei jedem Push mit **hassfest**, der
-**HACS Action** sowie **ruff** und **pytest**.
+**HACS Action** sowie **ruff**, **mypy** und **pytest** (Standardbibliothek-
+Tests und Home-Assistant-Tests für Config-Flow, Coordinator und Setup/Unload).
 
 ### Release
 
@@ -335,7 +383,7 @@ HACS erkennt Updates über GitHub-Releases. Vor dem Push die Version in
 und ein Release anlegen:
 
 ```bash
-git tag v1.4.0
+git tag v1.5.0
 git push origin main --tags
 ```
 

@@ -21,7 +21,9 @@
           "enable_call_control": "Enable call control (buttons, services and dial entity)",
           "enable_headset": "Detect the Bluetooth headset via syslog",
           "syslog_port": "Syslog UDP port",
-          "configure_syslog": "Point the phone's syslog at Home Assistant"
+          "configure_syslog": "Point the phone's syslog at Home Assistant",
+          "tls_fingerprint": "TLS certificate fingerprint (SHA-256, optional)",
+          "enable_ringing": "Detect ringing via the phone's Action URL"
         }
       },
       "scan": {
@@ -42,7 +44,9 @@
           "enable_call_control": "Enable call control (buttons, services and dial entity)",
           "enable_headset": "Detect the Bluetooth headset via syslog",
           "syslog_port": "Syslog UDP port",
-          "configure_syslog": "Point the phone's syslog at Home Assistant"
+          "configure_syslog": "Point the phone's syslog at Home Assistant",
+          "tls_fingerprint": "TLS certificate fingerprint (SHA-256, optional)",
+          "enable_ringing": "Detect ringing via the phone's Action URL"
         }
       },
       "reauth_confirm": {
@@ -58,18 +62,31 @@
         "data": {
           "host": "Host or IP address"
         }
+      },
+      "reconfigure": {
+        "title": "Reconfigure the phone",
+        "description": "Update the connection settings for this phone. Leave the password empty to keep the current one.",
+        "data": {
+          "host": "Host or IP address",
+          "username": "Username",
+          "password": "New password (leave empty to keep the current one)",
+          "verify_tls": "Verify the TLS certificate",
+          "tls_fingerprint": "TLS certificate fingerprint (SHA-256, optional)"
+        }
       }
     },
     "error": {
       "cannot_connect": "Could not connect to the phone.",
       "invalid_auth": "Invalid username or password.",
-      "unknown": "Unexpected error."
+      "unknown": "Unexpected error.",
+      "invalid_fingerprint": "The TLS certificate fingerprint is not a valid SHA-256 fingerprint."
     },
     "abort": {
       "already_configured": "This phone is already configured.",
       "already_in_progress": "The setup for this phone is already in progress.",
       "reauth_successful": "Login renewed successfully.",
-      "reauth_failed": "The config entry no longer exists."
+      "reauth_failed": "The config entry no longer exists.",
+      "reconfigure_successful": "Phone updated successfully."
     }
   },
   "options": {
@@ -81,7 +98,8 @@
           "enable_call_control": "Enable call control (buttons, services and dial entity)",
           "enable_headset": "Detect the Bluetooth headset via syslog",
           "syslog_port": "Syslog UDP port",
-          "configure_syslog": "Point the phone's syslog at Home Assistant"
+          "configure_syslog": "Point the phone's syslog at Home Assistant",
+          "enable_ringing": "Detect ringing via the phone's Action URL"
         }
       }
     }
@@ -92,7 +110,8 @@
         "name": "Call status",
         "state": {
           "idle": "Idle",
-          "in_call": "In call"
+          "in_call": "In call",
+          "ringing": "Ringing"
         }
       },
       "firmware": {
@@ -138,6 +157,9 @@
       },
       "headset_connected": {
         "name": "Headset connected"
+      },
+      "ringing": {
+        "name": "Ringing"
       }
     },
     "button": {

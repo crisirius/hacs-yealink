@@ -21,7 +21,9 @@
           "enable_call_control": "Anrufsteuerung aktivieren (Buttons, Services und Dial-Entity)",
           "enable_headset": "Bluetooth-Headset per Syslog erkennen",
           "syslog_port": "Syslog-UDP-Port",
-          "configure_syslog": "Telefon-Syslog auf Home Assistant umstellen"
+          "configure_syslog": "Telefon-Syslog auf Home Assistant umstellen",
+          "tls_fingerprint": "TLS-Zertifikat-Fingerprint (SHA-256, optional)",
+          "enable_ringing": "Klingeln über die Action-URL des Telefons erkennen"
         }
       },
       "scan": {
@@ -42,7 +44,9 @@
           "enable_call_control": "Anrufsteuerung aktivieren (Buttons, Services und Dial-Entity)",
           "enable_headset": "Bluetooth-Headset per Syslog erkennen",
           "syslog_port": "Syslog-UDP-Port",
-          "configure_syslog": "Telefon-Syslog auf Home Assistant umstellen"
+          "configure_syslog": "Telefon-Syslog auf Home Assistant umstellen",
+          "tls_fingerprint": "TLS-Zertifikat-Fingerprint (SHA-256, optional)",
+          "enable_ringing": "Klingeln über die Action-URL des Telefons erkennen"
         }
       },
       "reauth_confirm": {
@@ -58,18 +62,31 @@
         "data": {
           "host": "Host oder IP-Adresse"
         }
+      },
+      "reconfigure": {
+        "title": "Telefon neu konfigurieren",
+        "description": "Verbindungseinstellungen für dieses Telefon aktualisieren. Passwort leer lassen, um das aktuelle zu behalten.",
+        "data": {
+          "host": "Host oder IP-Adresse",
+          "username": "Benutzername",
+          "password": "Neues Passwort (leer lassen, um das aktuelle zu behalten)",
+          "verify_tls": "TLS-Zertifikat prüfen",
+          "tls_fingerprint": "TLS-Zertifikat-Fingerprint (SHA-256, optional)"
+        }
       }
     },
     "error": {
       "cannot_connect": "Verbindung zum Telefon fehlgeschlagen.",
       "invalid_auth": "Benutzername oder Passwort falsch.",
-      "unknown": "Unerwarteter Fehler."
+      "unknown": "Unerwarteter Fehler.",
+      "invalid_fingerprint": "Der TLS-Zertifikat-Fingerprint ist kein gültiger SHA-256-Fingerprint."
     },
     "abort": {
       "already_configured": "Dieses Telefon ist bereits eingerichtet.",
       "already_in_progress": "Die Einrichtung für dieses Telefon läuft bereits.",
       "reauth_successful": "Anmeldung erfolgreich erneuert.",
-      "reauth_failed": "Der Konfigurationseintrag existiert nicht mehr."
+      "reauth_failed": "Der Konfigurationseintrag existiert nicht mehr.",
+      "reconfigure_successful": "Telefon erfolgreich aktualisiert."
     }
   },
   "options": {
@@ -81,7 +98,8 @@
           "enable_call_control": "Anrufsteuerung aktivieren (Buttons, Services und Dial-Entity)",
           "enable_headset": "Bluetooth-Headset per Syslog erkennen",
           "syslog_port": "Syslog-UDP-Port",
-          "configure_syslog": "Telefon-Syslog auf Home Assistant umstellen"
+          "configure_syslog": "Telefon-Syslog auf Home Assistant umstellen",
+          "enable_ringing": "Klingeln über die Action-URL des Telefons erkennen"
         }
       }
     }
@@ -92,7 +110,8 @@
         "name": "Anrufstatus",
         "state": {
           "idle": "Bereit",
-          "in_call": "Im Gespräch"
+          "in_call": "Im Gespräch",
+          "ringing": "Klingelt"
         }
       },
       "firmware": {
@@ -138,6 +157,9 @@
       },
       "headset_connected": {
         "name": "Headset verbunden"
+      },
+      "ringing": {
+        "name": "Klingelt"
       }
     },
     "button": {

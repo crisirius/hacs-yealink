@@ -16,6 +16,7 @@ model = load_module("model")
 def _snapshot(**overrides: Any) -> Any:
     values: dict[str, Any] = {
         "talking": False,
+        "ringing": False,
         "call_state": "idle",
         "phone": {"name": "Desk", "mac": "80:5E:C0:00:00:01"},
         "accounts": [{"id": "1", "registered": True}],
@@ -50,6 +51,7 @@ def test_snapshot_serialises_the_timestamp_and_copies_dicts() -> None:
     assert result is not None
     assert result["polled_at"] == "2026-12-13T12:00:00+00:00"
     assert result["poll_count"] == 3
+    assert result["ringing"] is False
     assert result["phone"] == data.phone
     assert result["phone"] is not data.phone
     assert result["last_call"] == {"number": "100"}
