@@ -1,10 +1,6 @@
 {
   "domain": "yealink_t54w",
   "name": "Yealink T5x Phone",
-  "dependencies": [
-    "http",
-    "webhook"
-  ],
   "after_dependencies": [
     "network"
   ],
@@ -15,6 +11,10 @@
     "@crisirius"
   ],
   "config_flow": true,
+  "dependencies": [
+    "http",
+    "webhook"
+  ],
   "dhcp": [
     {
       "macaddress": "249AD8*"
