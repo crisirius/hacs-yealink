@@ -7,12 +7,24 @@ without Home Assistant.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
 from .const import CALL_TYPES, as_int, is_mac, normalize_mac, trans_account_status
+
+#: Event types the phone sends via Action URL, in Action URL order.
+CALL_EVENT_TYPES: tuple[str, ...] = (
+    "incoming",
+    "outgoing",
+    "established",
+    "terminated",
+    "missed",
+    "canceled",
+    "busy_to_idle",
+    "rejected",
+)
 
 #: How long a pushed "incoming" event keeps the phone in the ringing state
 #: when the clearing event was lost (for example during a network glitch).
@@ -49,6 +61,29 @@ class PhoneData:
     call_log: list[dict[str, Any]]
     polled_at: datetime
     poll_count: int
+    last_call_event: dict[str, Any] | None = None
+
+
+def normalize_call_event(
+    payload: Mapping[str, Any], received_at: datetime
+) -> dict[str, Any] | None:
+    """Translate a raw Action URL query payload into a call-event dict.
+
+    Returns ``None`` when the event type is missing, empty or unknown.
+    """
+    event = str(payload.get("event") or "").strip()
+    if event not in CALL_EVENT_TYPES:
+        return None
+    number = str(payload.get("remote") or "").strip()
+    name = str(payload.get("display_remote") or "").strip()
+    return {
+        "type": event,
+        "number": number,
+        "name": name or number,
+        "local": str(payload.get("local") or "").strip(),
+        "call_id": str(payload.get("call_id") or "").strip(),
+        "received_at": received_at.isoformat(),
+    }
 
 
 def parse_call(call: dict[str, Any]) -> dict[str, Any]:

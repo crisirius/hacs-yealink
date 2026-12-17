@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from component_loader import load_module
 
 model = load_module("model")
@@ -230,3 +232,52 @@ def test_find_call_for_redial_skips_calls_without_a_number() -> None:
 def test_find_call_for_redial_returns_none_for_an_unknown_direction() -> None:
     calls = [{"direction": "Dialed", "number": "1"}]
     assert model.find_call_for_redial(calls, "x") is None
+
+
+def test_normalize_call_event_maps_fields_and_falls_back_name() -> None:
+    event = model.normalize_call_event(
+        {
+            "event": "incoming",
+            "remote": "+491701234567",
+            "display_remote": "",
+            "local": "100",
+            "call_id": "abc123",
+        },
+        received_at=datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc),
+    )
+    assert event == {
+        "type": "incoming",
+        "number": "+491701234567",
+        "name": "+491701234567",
+        "local": "100",
+        "call_id": "abc123",
+        "received_at": "2026-12-17T12:00:00+00:00",
+    }
+
+
+def test_normalize_call_event_rejects_unknown_or_missing_type() -> None:
+    now = datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc)
+    assert model.normalize_call_event({"event": ""}, received_at=now) is None
+    assert model.normalize_call_event({"event": "nope"}, received_at=now) is None
+    assert model.normalize_call_event({}, received_at=now) is None
+
+
+def test_normalize_call_event_keeps_name_when_present() -> None:
+    event = model.normalize_call_event(
+        {"event": "missed", "remote": "100", "display_remote": "Alice"},
+        received_at=datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc),
+    )
+    assert event["name"] == "Alice"
+
+
+def test_call_event_types_contains_all_supported_events() -> None:
+    assert model.CALL_EVENT_TYPES == (
+        "incoming",
+        "outgoing",
+        "established",
+        "terminated",
+        "missed",
+        "canceled",
+        "busy_to_idle",
+        "rejected",
+    )
