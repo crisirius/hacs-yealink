@@ -9,7 +9,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import YealinkError
-from .const import DOMAIN, call_control_enabled
+from .const import call_control_enabled
 from .coordinator import YealinkCoordinator
 from .entity import YealinkEntity
 from .runtime import YealinkRuntime
@@ -23,7 +23,7 @@ async def async_setup_entry(
     """Add the dial text entity for this phone."""
     if not call_control_enabled(entry.options):
         return
-    runtime = hass.data[DOMAIN][entry.entry_id]
+    runtime = entry.runtime_data
     coordinator: YealinkCoordinator = runtime.coordinator
     async_add_entities([YealinkDialTextEntity(coordinator, entry)])
 
@@ -43,11 +43,12 @@ class YealinkDialTextEntity(YealinkEntity, TextEntity):
         self._attr_mode = TextMode.TEXT
 
     @property
+    def _runtime(self) -> YealinkRuntime:
+        return self._entry.runtime_data
+
+    @property
     def native_value(self) -> str | None:
-        runtime: YealinkRuntime = self.coordinator.hass.data[DOMAIN][
-            self._entry.entry_id
-        ]
-        value = (runtime.dial_number or "").strip()
+        value = (self._runtime.dial_number or "").strip()
         return value or None
 
     async def async_set_value(self, value: str) -> None:
@@ -55,9 +56,7 @@ class YealinkDialTextEntity(YealinkEntity, TextEntity):
         number = (value or "").strip()
         if not number:
             raise HomeAssistantError("The dial number must not be empty")
-        runtime: YealinkRuntime = self.coordinator.hass.data[DOMAIN][
-            self._entry.entry_id
-        ]
+        runtime = self._runtime
         try:
             await self.hass.async_add_executor_job(runtime.client.dial, number, "Auto")
         except YealinkError as exc:

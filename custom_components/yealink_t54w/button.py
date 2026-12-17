@@ -9,7 +9,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import YealinkError
-from .const import DOMAIN, call_control_enabled
+from .const import call_control_enabled
 from .coordinator import YealinkCoordinator
 from .entity import YealinkEntity
 
@@ -19,7 +19,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    runtime = hass.data[DOMAIN][entry.entry_id]
+    runtime = entry.runtime_data
     coordinator: YealinkCoordinator = runtime.coordinator
     entities: list[ButtonEntity] = [RebootButton(coordinator, entry)]
     if call_control_enabled(entry.options):

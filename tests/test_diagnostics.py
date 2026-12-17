@@ -67,9 +67,8 @@ def test_diagnostics_redacts_the_entry_and_includes_the_snapshot() -> None:
         options={"scan_interval": 30, "password": "still-secret"},
     )
     coordinator = SimpleNamespace(last_update_success=True, data=_snapshot())
-    hass = SimpleNamespace(
-        data={"yealink_t54w": {"abc": SimpleNamespace(coordinator=coordinator)}}
-    )
+    entry.runtime_data = SimpleNamespace(coordinator=coordinator)
+    hass = SimpleNamespace(data={})
 
     result = asyncio.run(diagnostics.async_get_config_entry_diagnostics(hass, entry))
 
@@ -82,7 +81,7 @@ def test_diagnostics_redacts_the_entry_and_includes_the_snapshot() -> None:
 
 def test_diagnostics_handles_a_missing_runtime() -> None:
     entry = SimpleNamespace(
-        entry_id="abc", title="Desk phone", data={}, options={}
+        entry_id="abc", title="Desk phone", data={}, options={}, runtime_data=None
     )
     hass = SimpleNamespace(data={})
 

@@ -69,15 +69,12 @@ SERVICE_TARGET_SCHEMA = vol.Schema(
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     """Register the integration-wide services."""
-    hass.data.setdefault(DOMAIN, {})
     _register_services(hass)
     return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up one phone from a config entry."""
-    hass.data.setdefault(DOMAIN, {})
-
     host = entry.data[CONF_HOST]
     client = Yealink(
         host,
@@ -159,7 +156,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 _LOGGER.warning("Could not restore the phone syslog settings: %s", exc)
         raise
 
-    hass.data[DOMAIN][entry.entry_id] = YealinkRuntime(
+    entry.runtime_data = YealinkRuntime(
         entry=entry,
         client=client,
         coordinator=coordinator,
@@ -178,7 +175,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if not unload_ok:
         return False
-    runtime: YealinkRuntime | None = hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
+    runtime: YealinkRuntime | None = getattr(entry, "runtime_data", None)
     if runtime is not None:
         if runtime.syslog is not None:
             runtime.syslog.close()
@@ -202,6 +199,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 )
             except YealinkError as exc:
                 _LOGGER.warning("Could not restore the phone syslog settings: %s", exc)
+    entry.runtime_data = None
     return unload_ok
 
 
@@ -267,7 +265,11 @@ def _require_call_control(runtime: YealinkRuntime) -> None:
 
 
 def _runtime_for_call(hass: HomeAssistant, call: ServiceCall) -> YealinkRuntime:
-    runtimes: dict[str, YealinkRuntime] = hass.data.get(DOMAIN, {})
+    runtimes: dict[str, YealinkRuntime] = {
+        entry.entry_id: runtime
+        for entry in hass.config_entries.async_entries(DOMAIN)
+        if (runtime := getattr(entry, "runtime_data", None)) is not None
+    }
     entry_id = call.data.get(ATTR_ENTRY_ID)
     if entry_id:
         runtime = runtimes.get(entry_id)

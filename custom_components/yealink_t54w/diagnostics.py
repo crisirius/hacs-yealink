@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from .const import CONF_PASSWORD, DOMAIN
+from .const import CONF_PASSWORD
 from .model import PhoneData
 
 if TYPE_CHECKING:
@@ -48,7 +48,7 @@ async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> dict[str, Any]:
     """Return redacted diagnostics for one phone entry."""
-    runtime = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    runtime = getattr(entry, "runtime_data", None)
     coordinator = getattr(runtime, "coordinator", None)
     data = coordinator.data if coordinator is not None else None
     return {
