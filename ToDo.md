@@ -8,6 +8,7 @@ Stand: 2026-12-17
 - [x] DHCP-Discovery: bereits konfiguriertes Telefon über bekannte MACs/Host erkennen.
 - [x] v1.5.0: Klingel-Status (Action-URL-Webhook), Reconfigure-Flow, TLS-Fingerprint, Config-Entry-Migration, HA-Tests, mypy.
 - [x] v1.6.0: Anruflisten-Sensor (`call_log`) und Redial-Service (`redial`) eingebaut.
+- [x] v1.7.0: Call-Event-Entity (`event.<phone>_call`, 8 Ereignistypen) und Anrufer-Infos (Action-URL-Variablen, `caller_number`/`caller_name`, letzter Anrufer bleibt erhalten).
 - [ ] Offene Ideen: Issue-Templates, CONTRIBUTING/SECURITY, HACS-Default-Liste.
 
 ## Immer prüfen (bei Arbeit in diesem Projekt)

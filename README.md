@@ -4,7 +4,8 @@
 with the **T54W**, firmware `96.87.0.15` and `96.87.0.28`). It talks directly
 to the phone's unofficial web API: no cloud, no MQTT broker and no separate
 monitor process. It provides online, talking and ringing state, firmware/MAC/IP
-data, Wi-Fi, SIP line registration, the latest call, optional Bluetooth headset
+data, Wi-Fi, SIP line registration, the latest call, call events with caller
+info, optional Bluetooth headset
 detection over syslog, and call control (dial, hang up, reboot) through
 buttons, services and a text entity.
 
@@ -13,7 +14,8 @@ buttons, services and a text entity.
 spricht die inoffizielle Web-API des Telefons direkt an: ohne Cloud, ohne
 MQTT-Broker und ohne zusätzlichen Monitor-Prozess. Sie liefert Online-, Gesprächs-
 und Klingelstatus, Firmware-/MAC-/IP-Daten, WLAN, SIP-Leitungsregistrierung,
-den letzten Anruf, optionale Bluetooth-Headset-Erkennung per Syslog sowie
+den letzten Anruf, Anrufereignisse mit Anrufer-Infos, optionale
+Bluetooth-Headset-Erkennung per Syslog sowie
 Anrufsteuerung (wählen, auflegen, neustarten) über Buttons, Services und eine
 Text-Entity.
 
@@ -27,6 +29,9 @@ Text-Entity.
 - **SIP-Leitungen:** Registrierungsstatus und Nummer je konfiguriertem Account
 - **Anrufliste:** letzter Anruf inkl. Richtung, Nummer, Zeit und Dauer sowie
   die letzten 20 Anrufe als Historie
+- **Anrufereignisse:** Event-Entity `Anruf` mit Anrufer-Nummer und -Name für
+  jedes per Action-URL gemeldete Anrufereignis (Ereignisse nur mit der
+  Klingel-Option, da das Telefon sonst nicht pusht)
 - **Headset:** verbunden, Modell und MAC (per Syslog, optional)
 - **Anrufsteuerung:** Auflegen-Button, Neustart-Button, Dial-Service, Anrufnummer-Entity
 - **Automatischer Re-Login:** nach einem Telefon-Neustart meldet sich die
@@ -122,9 +127,10 @@ Gerätenamen abgeleitet, z. B. `sensor.yealink_t54w_firmware`.
 
 | Entity | Typ | Beschreibung |
 |---|---|---|
-| Anrufstatus | Sensor | `Bereit` / `Klingelt` / `Im Gespräch` |
+| Anrufstatus | Sensor | `Bereit` / `Klingelt` / `Im Gespräch`; Attribute `caller_number`/`caller_name` |
 | Im Gespräch | Binary Sensor | aktuell aktiver Anruf |
-| Klingelt | Binary Sensor | eingehender Anruf läutet (per Action-URL-Push) |
+| Klingelt | Binary Sensor | eingehender Anruf läutet (per Action-URL-Push); Attribute `caller_number`/`caller_name` |
+| Anruf | Event | löst bei jedem Action-URL-Anrufereignis aus (`incoming`, `outgoing`, `established`, `terminated`, `missed`, `canceled`, `busy_to_idle`, `rejected`); Attribut `event` plus `number`, `name`, `local`, `call_id` |
 | Online | Binary Sensor | letzter Poll erfolgreich |
 | Firmware, IP-Adresse | Sensor (diagnostic) | Gerätedaten |
 | WLAN-SSID, WLAN-Signal | Sensor | WLAN-Status |
@@ -227,12 +233,23 @@ Anrufereignisse ein:
 | `AUIncomingCall` | eingehender Anruf (setzt `ringing`) |
 | `AUCallOut`, `AUEstablished`, `AUTerminated`, `AUMissedCall`, `AUCallRemoteCanceled`, `AUBusyToIdle`, `AURejectIncomingCall` | beendet den Klingelzustand |
 
-Die URLs zeigen auf `http://<HA-LAN-IP>:<HA-Port>/api/webhook/<webhook_id>?event=…`.
+Die URLs zeigen auf
+`http://<HA-LAN-IP>:<HA-Port>/api/webhook/<webhook_id>?event=…` und enthalten
+jetzt zusätzlich die Anrufer-Variablen des Telefons
+(`remote=$remote&display_remote=$display_remote&local=$local&call_id=$call_id`),
+damit Nummer, Anzeigename, lokale Leitung und Anruf-ID mitgemeldet werden.
 Die Integration prüft die Quelle über die konfigurierte Telefon-IP oder die
 bekannte Telefon-MAC aus dem User-Agent. Vorherige Action-URLs werden gemerkt
 und beim Entladen wiederhergestellt. Ein Klingelzustand, dessen Beenden-
 Ereignis verloren geht, verfällt nach 180 Sekunden automatisch; der nächste
 Poll setzt den Status dann zurück.
+
+Das Ereignis landet außerdem in der Event-Entity **Anruf**
+(`event.<gerätename>_call`); die Home-Assistant-Automatisierung sieht dort das
+Ereignis mit den Attributen `event`, `number`, `name`, `local` und `call_id`.
+Der zuletzt gemeldete Anrufer bleibt im Anrufstatus und im Binary Sensor
+**Klingelt** als `caller_number`/`caller_name` erhalten, bis das nächste
+Anrufereignis eintrifft.
 
 - **Voraussetzung:** Das Telefon muss die Home-Assistant-Weboberfläche per
   HTTP auf dem konfigurierten Port erreichen (im selben LAN normalerweise
@@ -243,6 +260,8 @@ Poll setzt den Status dann zurück.
   eigenen URLs unverändert.
 - Der Binary Sensor **Klingelt** wird nur bei aktivierter Option angelegt;
   der Anrufstatus zeigt `Klingelt` ebenfalls nur mit aktiviertem Push.
+- Die Event-Entity **Anruf** wird immer angelegt, löst aber nur aus, wenn das
+  Telefon über die Action-URLs pusht (also bei aktivierter Option).
 
 ## Anrufsteuerung und Action-URI-Allowlist
 
@@ -359,6 +378,7 @@ custom_components/yealink_t54w/
 ├── discovery.py       Netzwerksuche nach Yealink-Telefonen
 ├── diagnostics.py     redigierte Diagnoseausgabe
 ├── entity.py          gemeinsame Gerätezuordnung
+├── event.py           Anrufereignis-Entity (Action-URL-Push)
 ├── manifest.json
 ├── model.py           reine Antwort-Abbildung und Klingel-Statelogik (ohne Home Assistant)
 ├── netutil.py         Netzwerk-Helfer (ohne Home Assistant)
@@ -398,7 +418,7 @@ HACS erkennt Updates über GitHub-Releases. Vor dem Push die Version in
 und ein Release anlegen:
 
 ```bash
-git tag v1.6.0
+git tag v1.7.0
 git push origin main --tags
 ```
 

@@ -6,6 +6,41 @@ same release.
 Alle wesentlichen Änderungen, neueste zuerst. Beide Sprachen beschreiben
 dasselbe Release.
 
+## 1.7.0 – 2026-12-17
+
+**English**
+
+- **Call event entity:** new event entity `event.<phone>_call` ("Call") that
+  fires for every call event the phone pushes via Action URLs — `incoming`,
+  `outgoing`, `established`, `terminated`, `missed`, `canceled`,
+  `busy_to_idle` and `rejected`
+- **Caller info:** the provisioned Action URLs now include the caller
+  variables (`remote`, `display_remote`, `local`, `call_id`); the webhook
+  captures caller number and name, and the call status sensor and the
+  `ringing` binary sensor expose them as `caller_number` and `caller_name`
+  attributes
+- **Last caller persists:** the last call event is kept across coordinator
+  polls until the next event arrives, so the caller attributes stay visible
+  after the call ends; diagnostics include it as well
+- Tests and bilingual documentation for the event entity and caller info
+
+**Deutsch**
+
+- **Anrufereignis-Entity:** neue Event-Entity `event.<phone>_call` („Anruf“),
+  die bei jedem per Action-URL gemeldeten Anrufereignis auslöst — `incoming`
+  (eingehend), `outgoing` (ausgehend), `established` (verbunden),
+  `terminated` (beendet), `missed` (verpasst), `canceled` (abgebrochen),
+  `busy_to_idle` (frei geworden) und `rejected` (abgewiesen)
+- **Anrufer-Infos:** Die eingetragenen Action-URLs enthalten jetzt die
+  Anrufer-Variablen (`remote`, `display_remote`, `local`, `call_id`); der
+  Webhook erfasst Nummer und Name des Anrufers, und der Anrufstatus-Sensor
+  sowie der Binary Sensor `ringing` („Klingelt“) zeigen sie als Attribute
+  `caller_number` und `caller_name`
+- **Letzter Anrufer bleibt:** Das letzte Anrufereignis bleibt über Polls hinweg
+  erhalten, bis das nächste Ereignis eintrifft; die Anrufer-Attribute sind also
+  auch nach dem Anruf noch sichtbar. Die Diagnose enthält es ebenfalls
+- Tests und zweisprachige Dokumentation für die Event-Entity und Anrufer-Infos
+
 ## 1.6.0 – 2026-12-17
 
 **English**
