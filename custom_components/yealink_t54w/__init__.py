@@ -478,6 +478,15 @@ def _resolve_phone_ip(host: str) -> str | None:
         return None
 
 
+def _action_url(base_url: str, webhook_id: str, event: str) -> str:
+    """Build the Action URL for one event; Yealink fills the $variables."""
+    return (
+        f"{base_url}/api/webhook/{webhook_id}"
+        f"?event={event}&remote=$remote&display_remote=$display_remote"
+        f"&local=$local&call_id=$call_id"
+    )
+
+
 def _configure_phone_action_urls(
     client: Yealink, base_url: str, webhook_id: str
 ) -> dict[str, str] | None:
@@ -487,7 +496,7 @@ def _configure_phone_action_urls(
     restored on unload.
     """
     wanted = {
-        key: f"{base_url}/api/webhook/{webhook_id}?event={event}"
+        key: _action_url(base_url, webhook_id, event)
         for key, event in ACTION_URL_EVENTS.items()
     }
     try:
@@ -537,7 +546,17 @@ def _make_ringing_handler(
             return web.Response(status=200, text="OK")
         event = str(request.query.get("event") or "")
         if event:
-            coordinator.async_handle_call_event(event)
+            coordinator.async_handle_call_event(
+                event,
+                {
+                    "remote": str(request.query.get("remote") or ""),
+                    "display_remote": str(
+                        request.query.get("display_remote") or ""
+                    ),
+                    "local": str(request.query.get("local") or ""),
+                    "call_id": str(request.query.get("call_id") or ""),
+                },
+            )
         return web.Response(status=200, text="OK")
 
     return handle

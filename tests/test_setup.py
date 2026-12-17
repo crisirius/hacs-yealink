@@ -155,6 +155,10 @@ async def test_setup_provisions_action_urls_and_unload_restores_them(
     assert set(values) == set(ACTION_URL_EVENTS)
     assert "?event=incoming" in values["AUIncomingCall"]
     assert "b" * 64 in values["AUIncomingCall"]
+    assert "remote=$remote" in values["AUIncomingCall"]
+    assert "display_remote=$display_remote" in values["AUIncomingCall"]
+    assert "local=$local" in values["AUIncomingCall"]
+    assert "call_id=$call_id" in values["AUIncomingCall"]
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
