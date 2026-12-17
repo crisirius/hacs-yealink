@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
@@ -29,6 +30,7 @@ from .model import (
     call_state,
     map_accounts,
     map_wifi,
+    normalize_call_event,
     parse_call,
     phone_info,
     ringing_after_event,
@@ -69,6 +71,7 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
         self._poll_count = 0
         self._ringing_lock = threading.Lock()
         self._ringing_since: float | None = None
+        self._call_event_listeners: list[Callable[[dict[str, Any]], None]] = []
 
     # ------------------------------------------------------------------ update
 
@@ -155,24 +158,56 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
             headset=headset,
             last_call=self._calls[0] if self._calls else None,
             call_log=[dict(call) for call in self._calls],
+            last_call_event=None,
             polled_at=datetime.now(timezone.utc),
             poll_count=self._poll_count,
         )
 
-    def async_handle_call_event(self, event: str) -> None:
+    def async_add_call_event_listener(
+        self, callback: Callable[[dict[str, Any]], None]
+    ) -> Callable[[], None]:
+        """Register a callback for normalized call events; return unsubscribe."""
+        self._call_event_listeners.append(callback)
+
+        def remove() -> None:
+            if callback in self._call_event_listeners:
+                self._call_event_listeners.remove(callback)
+
+        return remove
+
+    def async_handle_call_event(
+        self, event: str, payload: Mapping[str, Any] | None = None
+    ) -> None:
         """Apply a pushed Action URL call event and notify listeners at once."""
+        normalized = normalize_call_event(
+            {"event": event, **(payload or {})},
+            received_at=datetime.now(timezone.utc),
+        )
+        if normalized is None:
+            return
         now = time.time()
         with self._ringing_lock:
             self._ringing_since = ringing_after_event(self._ringing_since, event, now)
             ringing = ringing_is_active(self._ringing_since, now)
+        for callback in list(self._call_event_listeners):
+            callback(normalized)
         data = self.data
         if data is None:
             return
         state = call_state(data.talking, ringing)
-        if data.ringing == ringing and data.call_state == state:
+        if (
+            data.ringing == ringing
+            and data.call_state == state
+            and data.last_call_event == normalized
+        ):
             return
         self.async_set_updated_data(
-            replace(data, ringing=ringing, call_state=state)
+            replace(
+                data,
+                ringing=ringing,
+                call_state=state,
+                last_call_event=normalized,
+            )
         )
 
     # ----------------------------------------------------------------- headset

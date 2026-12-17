@@ -172,6 +172,77 @@ async def test_phone_errors_become_update_failed(hass: HomeAssistant) -> None:
         await coordinator._async_update_data()
 
 
+async def test_handle_call_event_stores_caller_and_notifies_listener(
+    hass: HomeAssistant,
+) -> None:
+    client = FakeClient()
+    coordinator = _coordinator(hass, client)
+    coordinator.data = await coordinator._async_update_data()
+    seen: list[dict[str, Any]] = []
+    remove = coordinator.async_add_call_event_listener(seen.append)
+
+    coordinator.async_handle_call_event(
+        "incoming",
+        {
+            "remote": "+49123",
+            "display_remote": "Alice",
+            "local": "100",
+            "call_id": "c1",
+        },
+    )
+
+    assert coordinator.data.ringing is True
+    assert coordinator.data.call_state == "ringing"
+    assert coordinator.data.last_call_event["type"] == "incoming"
+    assert coordinator.data.last_call_event["number"] == "+49123"
+    assert coordinator.data.last_call_event["name"] == "Alice"
+    assert seen[0]["type"] == "incoming"
+    remove()
+
+
+async def test_terminated_event_clears_ringing_but_keeps_last_caller(
+    hass: HomeAssistant,
+) -> None:
+    client = FakeClient()
+    coordinator = _coordinator(hass, client)
+    coordinator.data = await coordinator._async_update_data()
+    coordinator.async_handle_call_event("incoming", {"remote": "+49123"})
+    coordinator.async_handle_call_event("terminated", {"remote": "+49123"})
+
+    assert coordinator.data.ringing is False
+    assert coordinator.data.call_state == "idle"
+    assert coordinator.data.last_call_event["type"] == "terminated"
+    assert coordinator.data.last_call_event["number"] == "+49123"
+
+
+async def test_unsubscribe_stops_listener_notifications(hass: HomeAssistant) -> None:
+    client = FakeClient()
+    coordinator = _coordinator(hass, client)
+    coordinator.data = await coordinator._async_update_data()
+    seen: list[dict[str, Any]] = []
+    remove = coordinator.async_add_call_event_listener(seen.append)
+    remove()
+
+    coordinator.async_handle_call_event("incoming", {"remote": "+49123"})
+
+    assert seen == []
+
+
+async def test_unknown_event_is_ignored(hass: HomeAssistant) -> None:
+    client = FakeClient()
+    coordinator = _coordinator(hass, client)
+    coordinator.data = await coordinator._async_update_data()
+    seen: list[dict[str, Any]] = []
+    coordinator.async_add_call_event_listener(seen.append)
+
+    coordinator.async_handle_call_event("nonsense", {"remote": "+49123"})
+
+    assert coordinator.data.ringing is False
+    assert coordinator.data.call_state == "idle"
+    assert coordinator.data.last_call_event is None
+    assert seen == []
+
+
 async def test_ringing_event_updates_the_snapshot_immediately(
     hass: HomeAssistant,
 ) -> None:
