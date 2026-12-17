@@ -243,6 +243,38 @@ async def test_unknown_event_is_ignored(hass: HomeAssistant) -> None:
     assert seen == []
 
 
+async def test_last_call_event_survives_a_poll(hass: HomeAssistant) -> None:
+    client = FakeClient()
+    coordinator = _coordinator(hass, client)
+    coordinator.data = await coordinator._async_update_data()
+    coordinator.async_handle_call_event("incoming", {"remote": "+49123"})
+    coordinator.async_handle_call_event("terminated", {"remote": "+49123"})
+
+    data = await coordinator._async_update_data()
+
+    assert data.ringing is False
+    assert data.call_state == "idle"
+    event = data.last_call_event
+    assert event is not None
+    assert event["type"] == "terminated"
+    assert event["number"] == "+49123"
+
+
+async def test_event_before_the_first_poll_survives_that_poll(
+    hass: HomeAssistant,
+) -> None:
+    client = FakeClient()
+    coordinator = _coordinator(hass, client)
+    coordinator.async_handle_call_event("incoming", {"remote": "+49123"})
+
+    data = await coordinator._async_update_data()
+
+    event = data.last_call_event
+    assert event is not None
+    assert event["type"] == "incoming"
+    assert event["number"] == "+49123"
+
+
 async def test_ringing_event_updates_the_snapshot_immediately(
     hass: HomeAssistant,
 ) -> None:

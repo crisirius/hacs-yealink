@@ -72,6 +72,7 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
         self._ringing_lock = threading.Lock()
         self._ringing_since: float | None = None
         self._call_event_listeners: list[Callable[[dict[str, Any]], None]] = []
+        self._last_call_event: dict[str, Any] | None = None
 
     # ------------------------------------------------------------------ update
 
@@ -158,7 +159,9 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
             headset=headset,
             last_call=self._calls[0] if self._calls else None,
             call_log=[dict(call) for call in self._calls],
-            last_call_event=None,
+            last_call_event=(
+                dict(self._last_call_event) if self._last_call_event else None
+            ),
             polled_at=datetime.now(timezone.utc),
             poll_count=self._poll_count,
         )
@@ -180,11 +183,12 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
     ) -> None:
         """Apply a pushed Action URL call event and notify listeners at once."""
         normalized = normalize_call_event(
-            {"event": event, **(payload or {})},
+            {**(payload or {}), "event": event},
             received_at=datetime.now(timezone.utc),
         )
         if normalized is None:
             return
+        self._last_call_event = dict(normalized)
         now = time.time()
         with self._ringing_lock:
             self._ringing_since = ringing_after_event(self._ringing_since, event, now)
