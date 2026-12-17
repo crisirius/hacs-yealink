@@ -6,7 +6,7 @@ same release.
 Alle wesentlichen Änderungen, neueste zuerst. Beide Sprachen beschreiben
 dasselbe Release.
 
-## 1.4.0 – 2026-12-13
+## 1.4.0 – 2026-12-17
 
 **English**
 

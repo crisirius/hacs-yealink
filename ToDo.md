@@ -1,0 +1,25 @@
+# ToDo – hacs-yealink
+
+Stand: 2026-12-17
+
+## Offene Punkte
+
+- [x] Audit-Follow-ups (v1.3.0–v1.4.0) umgesetzt und veröffentlicht.
+- [x] DHCP-Discovery: bereits konfiguriertes Telefon über bekannte MACs/Host erkennen.
+- [ ] Offene Ideen: Issue-Templates, CONTRIBUTING/SECURITY, HACS-Default-Liste.
+
+## Immer prüfen (bei Arbeit in diesem Projekt)
+
+- [ ] Lokales Git-Repo: Commits im Projektordner machen.
+- [ ] Tests/Lint vor Änderungen/PR: `python3 -m venv .venv`, `.venv/bin/pip install -r requirements_test.txt`, `.venv/bin/ruff check custom_components tests`, `.venv/bin/python -m pytest`.
+- [ ] Bei API-/Auth-relevanten Änderungen gegen echte T54W-/Home-Assistant-Instanz prüfen.
+
+## Standard für neue Projekte (immer beachten)
+
+- [ ] `AGENTS.md`, `README.md` und `ToDo.md` anlegen.
+- [ ] Secrets trennen (`.env`/Credentials nie committen, `.gitignore` prüfen).
+- [ ] Backup-/Restore-Weg festlegen und testen.
+- [ ] Prüfweg (Typecheck/Tests/Smoke-Test) festlegen und dokumentieren.
+- [ ] Daten-/Produktionspfade klar markieren; kein Test gegen Produktionsdaten.
+- [ ] Web-Apps ohne Auth nur lokal/VPN/Access List betreiben.
+- [ ] Vor Deploy/Live-Änderung: Sicherung, Plan, Verifikation, Rollback.

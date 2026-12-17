@@ -32,3 +32,16 @@ jobs:
 
       - name: Test
         run: python -m pytest
+
+      - name: Verify release tag matches the manifest
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          python - <<'EOF'
+          import json, os
+          version = json.load(open("custom_components/yealink_t54w/manifest.json"))["version"]
+          tag = os.environ["GITHUB_REF_NAME"]
+          expected = f"v{version}"
+          if tag != expected:
+              raise SystemExit(f"tag {tag!r} does not match manifest version {expected!r}")
+          print(f"{tag} matches manifest {version}")
+          EOF
