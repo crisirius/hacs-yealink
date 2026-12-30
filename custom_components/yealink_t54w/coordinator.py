@@ -20,6 +20,12 @@ from .const import (
     ACCOUNT_REFRESH,
     CALLLOG_LIMIT,
     CALLLOG_REFRESH,
+    DND_FIELD,
+    DND_MODE_FIELD,
+    FORWARD_CONFIG_PAGE,
+    FORWARD_FIELDS,
+    FORWARD_MODE_FIELD,
+    FORWARD_MODES,
     HEADSET_REFRESH,
     as_bool,
     pick,
@@ -27,8 +33,15 @@ from .const import (
 )
 from .model import (
     PhoneData,
+    account_by_id,
+    account_config_field,
     call_state,
+    dnd_write_fields,
+    forward_read_fields,
+    forward_write_fields,
+    is_active_account,
     map_accounts,
+    map_forward_settings,
     map_wifi,
     normalize_call_event,
     parse_call,
@@ -73,6 +86,7 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
         self._ringing_since: float | None = None
         self._call_event_listeners: list[Callable[[dict[str, Any]], None]] = []
         self._last_call_event: dict[str, Any] | None = None
+        self._forwards: dict[str, dict[str, Any]] = {}
 
     # ------------------------------------------------------------------ update
 
@@ -133,6 +147,12 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
 
         accounts = map_accounts(self._account_cache, statuses)
 
+        forwards = self._optional(
+            lambda: self._read_forward_settings(accounts), None
+        )
+        if forwards is not None:
+            self._forwards = forwards
+
         wifi = map_wifi(self._optional(self.client.wifi_status, {}) or {})
 
         if now - self._calllog_time > CALLLOG_REFRESH:
@@ -162,6 +182,10 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
             last_call_event=(
                 dict(self._last_call_event) if self._last_call_event else None
             ),
+            forwards={
+                account_id: dict(settings)
+                for account_id, settings in self._forwards.items()
+            },
             polled_at=datetime.now(timezone.utc),
             poll_count=self._poll_count,
         )
@@ -213,6 +237,203 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
                 last_call_event=normalized,
             )
         )
+
+    # ------------------------------------------------------------ forward / DND
+
+    def _read_forward_settings(
+        self, accounts: list[dict[str, Any]]
+    ) -> dict[str, dict[str, Any]]:
+        """Read the FeaturesForward page and map it to per-account settings."""
+        top_fields = [FORWARD_MODE_FIELD, DND_MODE_FIELD, DND_FIELD]
+        for switch_field, target_field, delay_field in FORWARD_FIELDS.values():
+            top_fields.append(switch_field)
+            top_fields.append(target_field)
+            if delay_field:
+                top_fields.append(delay_field)
+        raw = self.client.read_config(
+            top_fields, page=FORWARD_CONFIG_PAGE
+        ) or {}
+        custom_forward = str(raw.get(FORWARD_MODE_FIELD) or "") == "1"
+        custom_dnd = str(raw.get(DND_MODE_FIELD) or "") == "1"
+        if custom_forward or custom_dnd:
+            extra = forward_read_fields(
+                accounts,
+                custom_forward=custom_forward,
+                custom_dnd=custom_dnd,
+            )
+            if extra:
+                raw = {
+                    **raw,
+                    **(
+                        self.client.read_config(
+                            extra, page=FORWARD_CONFIG_PAGE
+                        )
+                        or {}
+                    ),
+                }
+        return map_forward_settings(raw, accounts)
+
+    def _require_active_account(self, account_id: str) -> dict[str, Any]:
+        accounts = self.data.accounts if self.data is not None else []
+        account = account_by_id(accounts, account_id)
+        if account is None:
+            raise YealinkError(f"Unknown SIP account: {account_id}")
+        if not is_active_account(account):
+            raise YealinkError(
+                f"SIP account {account_id} is not active (not registered)"
+            )
+        return account
+
+    def _verify_write(self, fields: dict[str, str], what: str) -> None:
+        readback = self.client.read_config(
+            list(fields), page=FORWARD_CONFIG_PAGE
+        ) or {}
+        mismatch = [
+            key
+            for key, expected in fields.items()
+            if str(readback.get(key) or "") != expected
+        ]
+        if mismatch:
+            raise YealinkError(
+                f"Phone did not apply {what}: {', '.join(mismatch)}"
+            )
+
+    def _write_dnd(self, account_id: str, enabled: bool) -> dict[str, dict[str, Any]]:
+        self._require_active_account(account_id)
+        mode_raw = self.client.read_config(
+            [DND_MODE_FIELD], page=FORWARD_CONFIG_PAGE
+        ) or {}
+        custom = str(mode_raw.get(DND_MODE_FIELD) or "") == "1"
+        fields = dnd_write_fields(enabled, account_id, custom=custom)
+        self.client.write_config(fields, page=FORWARD_CONFIG_PAGE)
+        self._verify_write(fields, "DND setting")
+        accounts = self.data.accounts if self.data is not None else []
+        return self._read_forward_settings(accounts)
+
+    def _write_forward(
+        self,
+        account_id: str,
+        mode: str,
+        *,
+        enabled: bool | None = None,
+        target: str | None = None,
+        delay: int | None = None,
+    ) -> dict[str, dict[str, Any]]:
+        self._require_active_account(account_id)
+        if mode not in FORWARD_MODES:
+            raise YealinkError(f"Unknown forward mode: {mode}")
+        if enabled is None and target is None and delay is None:
+            raise YealinkError("No call-forward setting supplied")
+        delay_value: int | None = None
+        if delay is not None:
+            if mode != "no_answer":
+                raise YealinkError(
+                    "delay is only supported for no_answer forward"
+                )
+            try:
+                delay_value = int(delay)
+            except (TypeError, ValueError) as exc:
+                raise YealinkError("Invalid forward delay") from exc
+            if not 0 <= delay_value <= 120:
+                raise YealinkError(
+                    "Forward delay must be between 0 and 120 seconds"
+                )
+        target_value: str | None = None
+        if target is not None:
+            target_value = str(target).strip()
+            if len(target_value) > 32:
+                raise YealinkError(
+                    "Forward target is longer than 32 characters"
+                )
+        mode_raw = self.client.read_config(
+            [FORWARD_MODE_FIELD], page=FORWARD_CONFIG_PAGE
+        ) or {}
+        custom = str(mode_raw.get(FORWARD_MODE_FIELD) or "") == "1"
+        switch_field, target_field, _ = FORWARD_FIELDS[mode]
+        switch_key = (
+            account_config_field(switch_field, account_id)
+            if custom
+            else switch_field
+        )
+        target_key = (
+            account_config_field(target_field, account_id)
+            if custom
+            else target_field
+        )
+        current = self.client.read_config(
+            [switch_key, target_key], page=FORWARD_CONFIG_PAGE
+        ) or {}
+        effective_target = (
+            target_value
+            if target_value is not None
+            else str(current.get(target_key) or "")
+        )
+        effective_enabled = (
+            enabled
+            if enabled is not None
+            else as_bool(current.get(switch_key))
+        )
+        if effective_enabled and not effective_target:
+            raise YealinkError(
+                "Forward target is required when enabling forwarding"
+            )
+        fields = forward_write_fields(
+            mode,
+            account_id,
+            custom=custom,
+            enabled=enabled,
+            target=target_value,
+            delay=delay_value,
+        )
+        self.client.write_config(fields, page=FORWARD_CONFIG_PAGE)
+        self._verify_write(fields, "forward setting")
+        accounts = self.data.accounts if self.data is not None else []
+        return self._read_forward_settings(accounts)
+
+    def _apply_forward_snapshot(
+        self, forwards: dict[str, dict[str, Any]]
+    ) -> None:
+        self._forwards = forwards
+        data = self.data
+        if data is None:
+            return
+        self.async_set_updated_data(
+            replace(
+                data,
+                forwards={
+                    account_id: dict(settings)
+                    for account_id, settings in forwards.items()
+                },
+            )
+        )
+
+    async def async_set_dnd(self, account_id: str, enabled: bool) -> None:
+        """Write one account's DND setting and update the snapshot."""
+        forwards = await self.hass.async_add_executor_job(
+            self._write_dnd, account_id, enabled
+        )
+        self._apply_forward_snapshot(forwards)
+
+    async def async_set_call_forward(
+        self,
+        account_id: str,
+        mode: str,
+        *,
+        enabled: bool | None = None,
+        target: str | None = None,
+        delay: int | None = None,
+    ) -> None:
+        """Write one account's call-forward setting and update the snapshot."""
+        forwards = await self.hass.async_add_executor_job(
+            lambda: self._write_forward(
+                account_id,
+                mode,
+                enabled=enabled,
+                target=target,
+                delay=delay,
+            )
+        )
+        self._apply_forward_snapshot(forwards)
 
     # ----------------------------------------------------------------- headset
 

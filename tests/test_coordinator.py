@@ -25,6 +25,14 @@ class FakeClient:
         self.fail_next_info: Exception | None = None
         self.fail_account_status: Exception | None = None
         self.fail_login: Exception | None = None
+        self.fail_forward_read: Exception | None = None
+        self.ignore_writes = False
+        self.forward_config: dict[str, str] = {
+            "ForwardMode": "0",
+            "DndMode": "0",
+        }
+        self.config_reads: list[tuple[list[str], str | None]] = []
+        self.config_writes: list[tuple[dict[str, str], str | None]] = []
 
     def login(self) -> None:
         self.login_calls += 1
@@ -66,6 +74,26 @@ class FakeClient:
         return {"calls": [{"type": "3", "remote_name": "100"}]}
 
     def dongle_status(self) -> dict[str, Any]:
+        return {}
+
+    def read_config(
+        self, names: list[str], page: str | None = None
+    ) -> dict[str, str]:
+        self.config_reads.append((list(names), page))
+        if self.fail_forward_read is not None and page == "FeaturesForward":
+            exc = self.fail_forward_read
+            self.fail_forward_read = None
+            raise exc
+        return {name: self.forward_config.get(name, "") for name in names}
+
+    def write_config(
+        self, values: dict[str, str], page: str | None = None
+    ) -> dict[str, Any]:
+        self.config_writes.append((dict(values), page))
+        if not self.ignore_writes:
+            self.forward_config.update(
+                {key: str(value) for key, value in values.items()}
+            )
         return {}
 
 
@@ -306,3 +334,195 @@ async def test_stale_ringing_state_expires_on_the_next_poll(
 
     assert data.ringing is False
     assert data.call_state == "idle"
+
+
+async def test_forward_config_is_read_into_the_snapshot(
+    hass: HomeAssistant,
+) -> None:
+    client = FakeClient()
+    client.account_info = lambda: [  # type: ignore[method-assign]
+        {"id": "1", "label": "Office", "userName": "100"},
+        {"id": "2", "label": "Spare", "userName": "101"},
+    ]
+    client.account_status = lambda: {"1": "2", "2": "0"}  # type: ignore[method-assign]
+    client.forward_config.update(
+        {
+            "AlwaysForwardSwitch": "1",
+            "AlwaysForwardTarget": "+49123",
+            "DndStatus": "1",
+        }
+    )
+    coordinator = _coordinator(hass, client)
+
+    data = await coordinator._async_update_data()
+
+    assert any(page == "FeaturesForward" for _, page in client.config_reads)
+    assert data.forwards["1"]["active"] is True
+    assert data.forwards["2"]["active"] is False
+    assert data.forwards["1"]["forward_mode"] == "phone"
+    assert data.forwards["1"]["always"] == {
+        "enabled": True,
+        "target": "+49123",
+    }
+    assert data.forwards["1"]["dnd"] is True
+
+
+async def test_poll_reads_custom_account_fields_in_custom_mode(
+    hass: HomeAssistant,
+) -> None:
+    client = FakeClient()
+    client.forward_config.update(
+        {
+            "ForwardMode": "1",
+            "DndMode": "1",
+            "AccountAlwaysForwardSwitch.1": "1",
+            "AccountAlwaysForwardTarget.1": "+49555",
+            "AccountDndStatus.1": "1",
+        }
+    )
+    coordinator = _coordinator(hass, client)
+
+    data = await coordinator._async_update_data()
+
+    read_fields = [name for names, _ in client.config_reads for name in names]
+    assert "AccountAlwaysForwardSwitch.1" in read_fields
+    assert "AccountDndStatus.1" in read_fields
+    assert data.forwards["1"]["always"] == {
+        "enabled": True,
+        "target": "+49555",
+    }
+    assert data.forwards["1"]["dnd"] is True
+    assert data.forwards["1"]["forward_mode"] == "custom"
+
+
+async def test_forward_read_failure_keeps_previous_values(
+    hass: HomeAssistant,
+) -> None:
+    client = FakeClient()
+    client.forward_config.update(
+        {"AlwaysForwardSwitch": "1", "AlwaysForwardTarget": "+49123"}
+    )
+    coordinator = _coordinator(hass, client)
+    coordinator.data = await coordinator._async_update_data()
+    client.fail_forward_read = YealinkError("config read failed")
+
+    data = await coordinator._async_update_data()
+
+    assert data.forwards["1"]["always"] == {
+        "enabled": True,
+        "target": "+49123",
+    }
+
+
+async def test_set_dnd_in_phone_mode_writes_and_updates_snapshot(
+    hass: HomeAssistant,
+) -> None:
+    client = FakeClient()
+    coordinator = _coordinator(hass, client)
+    coordinator.data = await coordinator._async_update_data()
+
+    await coordinator.async_set_dnd("1", True)
+
+    assert client.config_writes == [({"DndStatus": "1"}, "FeaturesForward")]
+    assert client.forward_config["DndMode"] == "0"
+    assert coordinator.data is not None
+    assert coordinator.data.forwards["1"]["dnd"] is True
+
+
+async def test_set_dnd_in_custom_mode_uses_account_field(
+    hass: HomeAssistant,
+) -> None:
+    client = FakeClient()
+    client.forward_config["DndMode"] = "1"
+    coordinator = _coordinator(hass, client)
+    coordinator.data = await coordinator._async_update_data()
+
+    await coordinator.async_set_dnd("1", False)
+
+    assert client.config_writes == [({"AccountDndStatus.1": "0"}, "FeaturesForward")]
+    assert coordinator.data is not None
+    assert coordinator.data.forwards["1"]["dnd"] is False
+
+
+async def test_set_call_forward_writes_target_and_delay(
+    hass: HomeAssistant,
+) -> None:
+    client = FakeClient()
+    coordinator = _coordinator(hass, client)
+    coordinator.data = await coordinator._async_update_data()
+
+    await coordinator.async_set_call_forward(
+        "1", "no_answer", enabled=True, target="200", delay=24
+    )
+
+    assert client.config_writes == [
+        (
+            {
+                "NoAnswerForwardSwitch": "1",
+                "NoAnswerForwardTarget": "200",
+                "NoAnswerForwardDelayTime": "24",
+            },
+            "FeaturesForward",
+        )
+    ]
+    assert client.forward_config["ForwardMode"] == "0"
+    assert coordinator.data is not None
+    assert coordinator.data.forwards["1"]["no_answer"] == {
+        "enabled": True,
+        "target": "200",
+        "delay": 24,
+    }
+
+
+async def test_set_call_forward_rejects_delay_for_other_modes(
+    hass: HomeAssistant,
+) -> None:
+    client = FakeClient()
+    coordinator = _coordinator(hass, client)
+    coordinator.data = await coordinator._async_update_data()
+
+    with pytest.raises(YealinkError, match="no_answer"):
+        await coordinator.async_set_call_forward(
+            "1", "always", enabled=True, target="200", delay=10
+        )
+
+    assert client.config_writes == []
+
+
+async def test_set_call_forward_enable_requires_a_target(
+    hass: HomeAssistant,
+) -> None:
+    client = FakeClient()
+    coordinator = _coordinator(hass, client)
+    coordinator.data = await coordinator._async_update_data()
+
+    with pytest.raises(YealinkError, match="target"):
+        await coordinator.async_set_call_forward("1", "busy", enabled=True)
+
+    assert client.config_writes == []
+
+
+async def test_set_dnd_rejects_an_inactive_account(
+    hass: HomeAssistant,
+) -> None:
+    client = FakeClient()
+    client.account_status = lambda: {"1": "0"}  # type: ignore[method-assign]
+    coordinator = _coordinator(hass, client)
+    coordinator.data = await coordinator._async_update_data()
+
+    with pytest.raises(YealinkError, match="not active"):
+        await coordinator.async_set_dnd("1", True)
+
+    assert client.config_writes == []
+
+
+async def test_write_readback_mismatch_raises(
+    hass: HomeAssistant,
+) -> None:
+    client = FakeClient()
+    client.ignore_writes = True
+    coordinator = _coordinator(hass, client)
+    coordinator.data = await coordinator._async_update_data()
+
+    with pytest.raises(YealinkError, match="did not apply"):
+        await coordinator.async_set_dnd("1", True)
