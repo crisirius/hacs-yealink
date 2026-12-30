@@ -13,7 +13,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import CONF_HOST, DOMAIN, MANUFACTURER, format_mac
 from .coordinator import YealinkCoordinator
-from .model import account_by_id, new_accounts
+from .model import account_by_id, is_active_account, new_accounts
 
 
 class YealinkEntity(CoordinatorEntity[YealinkCoordinator]):
@@ -96,6 +96,31 @@ def async_add_new_account_entities(
         entities = []
         for account in new:
             known.add(str(account["id"]))
+            entities.extend(build_entities(account))
+        async_add_entities(entities)
+
+    _add_new_accounts()
+    entry.async_on_unload(coordinator.async_add_listener(_add_new_accounts))
+
+
+def async_add_active_account_entities(
+    coordinator, entry, known, async_add_entities, build_entities
+):
+    """Add entities only for active accounts, including ones active later."""
+
+    def _add_new_accounts() -> None:
+        if coordinator.data is None:
+            return
+        active = [
+            account
+            for account in coordinator.data.accounts
+            if is_active_account(account)
+        ]
+        new = new_accounts(active, known)
+        if not new:
+            return
+        entities = []
+        for account in new:
             entities.extend(build_entities(account))
         async_add_entities(entities)
 

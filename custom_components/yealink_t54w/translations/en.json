@@ -173,9 +173,37 @@
         "name": "Restart"
       }
     },
+    "switch": {
+      "dnd": {
+        "name": "{account} do not disturb"
+      },
+      "forward_always": {
+        "name": "{account} forward always"
+      },
+      "forward_busy": {
+        "name": "{account} forward busy"
+      },
+      "forward_no_answer": {
+        "name": "{account} forward no answer"
+      }
+    },
     "text": {
       "dial_number": {
         "name": "Dial number"
+      },
+      "forward_always_target": {
+        "name": "{account} forward always target"
+      },
+      "forward_busy_target": {
+        "name": "{account} forward busy target"
+      },
+      "forward_no_answer_target": {
+        "name": "{account} forward no answer target"
+      }
+    },
+    "number": {
+      "forward_no_answer_delay": {
+        "name": "{account} no-answer delay"
       }
     },
     "event": {

@@ -56,7 +56,9 @@ PLATFORMS: list[Platform] = [
     Platform.SENSOR,
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
+    Platform.SWITCH,
     Platform.TEXT,
+    Platform.NUMBER,
     Platform.EVENT,
 ]
 

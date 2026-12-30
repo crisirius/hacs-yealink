@@ -173,9 +173,37 @@
         "name": "Neustart"
       }
     },
+    "switch": {
+      "dnd": {
+        "name": "{account} Nicht stören"
+      },
+      "forward_always": {
+        "name": "{account} Immer weiterleiten"
+      },
+      "forward_busy": {
+        "name": "{account} Weiterleiten bei Besetzt"
+      },
+      "forward_no_answer": {
+        "name": "{account} Weiterleiten bei keine Antwort"
+      }
+    },
     "text": {
       "dial_number": {
         "name": "Anrufnummer"
+      },
+      "forward_always_target": {
+        "name": "{account} Ziel für Immer weiterleiten"
+      },
+      "forward_busy_target": {
+        "name": "{account} Ziel für Weiterleiten bei Besetzt"
+      },
+      "forward_no_answer_target": {
+        "name": "{account} Ziel für Weiterleiten bei keine Antwort"
+      }
+    },
+    "number": {
+      "forward_no_answer_delay": {
+        "name": "{account} Klingelzeit bis Weiterleitung"
       }
     },
     "event": {
