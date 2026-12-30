@@ -6,6 +6,20 @@ same release.
 Alle wesentlichen Änderungen, neueste zuerst. Beide Sprachen beschreiben
 dasselbe Release.
 
+## 1.7.1 – 2026-12-30
+
+**English**
+
+- **Maintenance release:** update the development/test tooling requirements to
+  `ruff>=0.17.8` and `mypy>=2.5.0`
+- No runtime or integration behavior changes
+
+**Deutsch**
+
+- **Wartungsrelease:** Entwicklungs-/Test-Werkzeuge auf `ruff>=0.17.8` und
+  `mypy>=2.5.0` aktualisiert
+- Keine Änderungen am Laufzeit- oder Integrationsverhalten
+
 ## 1.7.0 – 2026-12-17
 
 **English**

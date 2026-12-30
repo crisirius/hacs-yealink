@@ -1,6 +1,6 @@
 # ToDo – hacs-yealink
 
-Stand: 2026-12-17
+Stand: 2026-12-30
 
 ## Offene Punkte
 
@@ -9,6 +9,7 @@ Stand: 2026-12-17
 - [x] v1.5.0: Klingel-Status (Action-URL-Webhook), Reconfigure-Flow, TLS-Fingerprint, Config-Entry-Migration, HA-Tests, mypy.
 - [x] v1.6.0: Anruflisten-Sensor (`call_log`) und Redial-Service (`redial`) eingebaut.
 - [x] v1.7.0: Call-Event-Entity (`event.<phone>_call`, 8 Ereignistypen) und Anrufer-Infos (Action-URL-Variablen, `caller_number`/`caller_name`, letzter Anrufer bleibt erhalten).
+- [x] v1.7.1: Wartungsrelease (Entwicklungs-/Test-Werkzeuge `ruff>=0.17.8`, `mypy>=2.5.0`; keine Laufzeitänderungen).
 - [ ] Offene Ideen: Issue-Templates, CONTRIBUTING/SECURITY, HACS-Default-Liste.
 
 ## Immer prüfen (bei Arbeit in diesem Projekt)
