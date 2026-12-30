@@ -281,3 +281,122 @@ def test_call_event_types_contains_all_supported_events() -> None:
         "busy_to_idle",
         "rejected",
     )
+
+
+def test_is_active_account_requires_registered_flag() -> None:
+    assert model.is_active_account({"id": "1", "registered": True}) is True
+    assert model.is_active_account({"id": "2", "registered": False}) is False
+    assert model.is_active_account({"id": "3"}) is False
+
+
+def test_account_config_field_uses_the_web_ui_naming() -> None:
+    assert (
+        model.account_config_field("AlwaysForwardSwitch", "1")
+        == "AccountAlwaysForwardSwitch.1"
+    )
+    assert (
+        model.account_config_field("NoAnswerForwardDelayTime", "2")
+        == "AccountNoAnswerForwardDelayTime.2"
+    )
+
+
+def test_forward_read_fields_filters_active_accounts_and_modes() -> None:
+    accounts = [{"id": "1", "registered": True}, {"id": "2", "registered": False}]
+    fields = model.forward_read_fields(
+        accounts, custom_forward=True, custom_dnd=False
+    )
+    assert "AccountAlwaysForwardSwitch.1" in fields
+    assert "AccountNoAnswerForwardDelayTime.1" in fields
+    assert "AccountDndStatus.1" not in fields
+    assert not any(".2" in field for field in fields)
+    assert fields.count("AccountAlwaysForwardSwitch.1") == 1
+
+
+def test_map_forward_settings_uses_phone_fields_in_phone_mode() -> None:
+    accounts = [{"id": "1", "registered": True}, {"id": "2", "registered": False}]
+    raw = {
+        "ForwardMode": "0",
+        "DndMode": "0",
+        "AlwaysForwardSwitch": "1",
+        "AlwaysForwardTarget": "+49123",
+        "BusyForwardSwitch": "0",
+        "BusyForwardTarget": "100",
+        "NoAnswerForwardSwitch": "1",
+        "NoAnswerForwardTarget": "101",
+        "NoAnswerForwardDelayTime": "18",
+        "DndStatus": "1",
+    }
+    result = model.map_forward_settings(raw, accounts)
+    assert result["1"]["active"] is True
+    assert result["2"]["active"] is False
+    assert result["1"]["forward_mode"] == "phone"
+    assert result["1"]["always"] == {"enabled": True, "target": "+49123"}
+    assert result["1"]["busy"] == {"enabled": False, "target": "100"}
+    assert result["1"]["no_answer"] == {
+        "enabled": True,
+        "target": "101",
+        "delay": 18,
+    }
+    assert result["1"]["dnd"] is True
+
+
+def test_map_forward_settings_uses_account_fields_in_custom_mode() -> None:
+    accounts = [{"id": "1", "registered": True}]
+    raw = {
+        "ForwardMode": "1",
+        "DndMode": "1",
+        "AccountAlwaysForwardSwitch.1": "1",
+        "AccountAlwaysForwardTarget.1": "+49123",
+        "AccountBusyForwardSwitch.1": "0",
+        "AccountNoAnswerForwardSwitch.1": "1",
+        "AccountNoAnswerForwardTarget.1": "101",
+        "AccountNoAnswerForwardDelayTime.1": "12",
+        "AccountDndStatus.1": "1",
+    }
+    result = model.map_forward_settings(raw, accounts)
+    assert result["1"]["forward_mode"] == "custom"
+    assert result["1"]["dnd_mode"] == "custom"
+    assert result["1"]["always"] == {"enabled": True, "target": "+49123"}
+    assert result["1"]["no_answer"]["delay"] == 12
+    assert result["1"]["dnd"] is True
+
+
+def test_map_forward_settings_handles_missing_values() -> None:
+    accounts = [{"id": "1", "registered": True}]
+    result = model.map_forward_settings({}, accounts)
+    assert result["1"] == {
+        "account_id": "1",
+        "active": True,
+        "forward_mode": "phone",
+        "dnd_mode": "phone",
+        "dnd": False,
+        "always": {"enabled": False, "target": ""},
+        "busy": {"enabled": False, "target": ""},
+        "no_answer": {"enabled": False, "target": "", "delay": 0},
+    }
+
+
+def test_dnd_write_fields_build_correct_keys_and_values() -> None:
+    assert model.dnd_write_fields(True, "1", custom=False) == {"DndStatus": "1"}
+    assert model.dnd_write_fields(False, "1", custom=True) == {
+        "AccountDndStatus.1": "0"
+    }
+
+
+def test_forward_write_fields_build_correct_keys_and_values() -> None:
+    assert model.forward_write_fields(
+        "no_answer", "2", custom=True, enabled=True, target="200", delay=24
+    ) == {
+        "AccountNoAnswerForwardSwitch.2": "1",
+        "AccountNoAnswerForwardTarget.2": "200",
+        "AccountNoAnswerForwardDelayTime.2": "24",
+    }
+    assert model.forward_write_fields(
+        "busy", "1", custom=False, enabled=False
+    ) == {"BusyForwardSwitch": "0"}
+
+
+def test_forward_write_fields_omits_unset_values() -> None:
+    assert model.forward_write_fields(
+        "always", "1", custom=True, target="123"
+    ) == {"AccountAlwaysForwardTarget.1": "123"}

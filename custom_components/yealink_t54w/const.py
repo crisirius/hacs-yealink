@@ -41,6 +41,24 @@ ACTION_URL_EVENTS: Final[dict[str, str]] = {
 # so DHCP discovery can announce one the entry was never created with.
 CONF_KNOWN_MACS: Final = "known_macs"
 
+# Yealink T5x web UI page and field names for Features > Forward & DND.
+# Phone mode uses the top-level fields; custom mode prefixes the field with
+# ``Account<Field>.<account_id>``.
+FORWARD_CONFIG_PAGE: Final = "FeaturesForward"
+FORWARD_MODES: Final = ("always", "busy", "no_answer")
+FORWARD_FIELDS: Final[dict[str, tuple[str, str, str | None]]] = {
+    "always": ("AlwaysForwardSwitch", "AlwaysForwardTarget", None),
+    "busy": ("BusyForwardSwitch", "BusyForwardTarget", None),
+    "no_answer": (
+        "NoAnswerForwardSwitch",
+        "NoAnswerForwardTarget",
+        "NoAnswerForwardDelayTime",
+    ),
+}
+DND_FIELD: Final = "DndStatus"
+FORWARD_MODE_FIELD: Final = "ForwardMode"
+DND_MODE_FIELD: Final = "DndMode"
+
 DEFAULT_SCAN_INTERVAL: Final = 30
 DEFAULT_SYSLOG_PORT: Final = 5514
 DEFAULT_VERIFY_TLS: Final = False

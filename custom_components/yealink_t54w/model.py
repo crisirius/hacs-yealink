@@ -8,11 +8,22 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from .const import CALL_TYPES, as_int, is_mac, normalize_mac, trans_account_status
+from .const import (
+    CALL_TYPES,
+    DND_FIELD,
+    DND_MODE_FIELD,
+    FORWARD_FIELDS,
+    FORWARD_MODE_FIELD,
+    as_bool,
+    as_int,
+    is_mac,
+    normalize_mac,
+    trans_account_status,
+)
 
 #: Event types the phone sends via Action URL, in Action URL order.
 CALL_EVENT_TYPES: tuple[str, ...] = (
@@ -62,6 +73,127 @@ class PhoneData:
     polled_at: datetime
     poll_count: int
     last_call_event: dict[str, Any] | None = None
+    forwards: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+
+def is_active_account(account: Mapping[str, Any]) -> bool:
+    """Return whether the SIP account is configured and registered."""
+    return bool(account.get("registered"))
+
+
+def account_config_field(field_name: str, account_id: str) -> str:
+    """Return the custom-mode config field name for one account."""
+    return f"Account{field_name}.{account_id}"
+
+
+def _config_field(field_name: str, account_id: str, custom: bool) -> str:
+    return account_config_field(field_name, account_id) if custom else field_name
+
+
+def forward_read_fields(
+    accounts: Iterable[Mapping[str, Any]],
+    *,
+    custom_forward: bool,
+    custom_dnd: bool,
+) -> list[str]:
+    """Return the custom-mode config fields needed for active accounts."""
+    fields: list[str] = []
+
+    def add(name: str) -> None:
+        if name not in fields:
+            fields.append(name)
+
+    for account in accounts:
+        if not is_active_account(account):
+            continue
+        account_id = str(account.get("id"))
+        if custom_forward:
+            for switch_field, target_field, delay_field in FORWARD_FIELDS.values():
+                add(account_config_field(switch_field, account_id))
+                add(account_config_field(target_field, account_id))
+                if delay_field:
+                    add(account_config_field(delay_field, account_id))
+        if custom_dnd:
+            add(account_config_field(DND_FIELD, account_id))
+    return fields
+
+
+def _forward_entry(
+    mode: str, account_id: str, raw: Mapping[str, Any], custom: bool
+) -> dict[str, Any]:
+    switch_field, target_field, delay_field = FORWARD_FIELDS[mode]
+
+    def get(name: str) -> Any:
+        return raw.get(_config_field(name, account_id, custom), "")
+
+    entry: dict[str, Any] = {
+        "enabled": as_bool(get(switch_field)),
+        "target": str(get(target_field) or ""),
+    }
+    if delay_field:
+        entry["delay"] = as_int(get(delay_field), 0)
+    return entry
+
+
+def map_forward_settings(
+    raw: Mapping[str, Any], accounts: list[dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    """Map the raw FeaturesForward config to one dict per SIP account."""
+    custom_forward = str(raw.get(FORWARD_MODE_FIELD) or "") == "1"
+    custom_dnd = str(raw.get(DND_MODE_FIELD) or "") == "1"
+    result: dict[str, dict[str, Any]] = {}
+    for account in accounts:
+        account_id = str(account.get("id"))
+        dnd = as_bool(raw.get(_config_field(DND_FIELD, account_id, custom_dnd), ""))
+        result[account_id] = {
+            "account_id": account_id,
+            "active": is_active_account(account),
+            "forward_mode": "custom" if custom_forward else "phone",
+            "dnd_mode": "custom" if custom_dnd else "phone",
+            "dnd": dnd,
+            "always": _forward_entry("always", account_id, raw, custom_forward),
+            "busy": _forward_entry("busy", account_id, raw, custom_forward),
+            "no_answer": _forward_entry(
+                "no_answer", account_id, raw, custom_forward
+            ),
+        }
+    return result
+
+
+def dnd_write_fields(
+    enabled: bool, account_id: str, *, custom: bool
+) -> dict[str, str]:
+    """Build the phone config fields for a DND write."""
+    return {
+        _config_field(DND_FIELD, account_id, custom): "1" if enabled else "0"
+    }
+
+
+def forward_write_fields(
+    mode: str,
+    account_id: str,
+    *,
+    custom: bool,
+    enabled: bool | None = None,
+    target: str | None = None,
+    delay: int | None = None,
+) -> dict[str, str]:
+    """Build the phone config fields for a call-forward write."""
+    if mode not in FORWARD_FIELDS:
+        raise ValueError(f"unknown forward mode: {mode!r}")
+    switch_field, target_field, delay_field = FORWARD_FIELDS[mode]
+    values: dict[str, str] = {}
+    if enabled is not None:
+        values[_config_field(switch_field, account_id, custom)] = (
+            "1" if enabled else "0"
+        )
+    if target is not None:
+        values[_config_field(target_field, account_id, custom)] = str(target)
+    if delay is not None:
+        if delay_field is None:
+            raise ValueError("delay is only supported for no_answer forward")
+        values[_config_field(delay_field, account_id, custom)] = str(int(delay))
+    return values
 
 
 def normalize_call_event(
