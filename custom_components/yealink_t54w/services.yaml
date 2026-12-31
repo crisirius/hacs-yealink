@@ -75,3 +75,74 @@ reboot:
       selector:
         config_entry:
           integration: yealink_t54w
+
+set_dnd:
+  name: Do not disturb
+  description: Enable or disable DND for one SIP account.
+  fields:
+    enabled:
+      name: Enabled
+      description: Enable or disable do not disturb.
+      required: true
+      selector:
+        boolean:
+    account:
+      name: Account
+      description: SIP account ID (for example "1"). Optional when one active account exists.
+      selector:
+        text:
+    entry_id:
+      name: Phone
+      description: Only needed when more than one phone is configured.
+      selector:
+        config_entry:
+          integration: yealink_t54w
+
+set_call_forward:
+  name: Call forwarding
+  description: Configure call forwarding for one SIP account.
+  fields:
+    mode:
+      name: Mode
+      description: Forwarding mode to configure.
+      required: true
+      selector:
+        select:
+          options:
+            - label: Always
+              value: always
+            - label: Busy
+              value: busy
+            - label: No answer
+              value: no_answer
+    enabled:
+      name: Enabled
+      description: Enable or disable the selected forwarding mode.
+      selector:
+        boolean:
+    target:
+      name: Target
+      description: Destination number (maximum 32 characters).
+      selector:
+        text:
+    delay:
+      name: Delay
+      description: Seconds before no-answer forwarding starts (0-120; only for no_answer).
+      selector:
+        number:
+          min: 0
+          max: 120
+          step: 1
+          unit_of_measurement: s
+          mode: box
+    account:
+      name: Account
+      description: SIP account ID (for example "1"). Optional when one active account exists.
+      selector:
+        text:
+    entry_id:
+      name: Phone
+      description: Only needed when more than one phone is configured.
+      selector:
+        config_entry:
+          integration: yealink_t54w

@@ -260,3 +260,177 @@ async def test_forward_switch_requires_target(
         )
 
     assert _forward_writes(phone) == []
+
+
+async def test_set_dnd_service_writes_and_updates_state(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry, phone = await _setup_phone(hass, monkeypatch)
+
+    await hass.services.async_call(
+        DOMAIN,
+        "set_dnd",
+        {"account": "1", "enabled": True},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    assert _forward_writes(phone) == [{"DndStatus": "1"}]
+    entity_id = _entity_id(hass, "switch", entry, "account_1_dnd")
+    assert hass.states.get(entity_id).state == "on"
+
+
+async def test_set_call_forward_service_sets_target_and_delay(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry, phone = await _setup_phone(hass, monkeypatch)
+
+    await hass.services.async_call(
+        DOMAIN,
+        "set_call_forward",
+        {
+            "account": "1",
+            "mode": "no_answer",
+            "enabled": True,
+            "target": "200",
+            "delay": 24,
+        },
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    assert _forward_writes(phone)[-1] == {
+        "NoAnswerForwardSwitch": "1",
+        "NoAnswerForwardTarget": "200",
+        "NoAnswerForwardDelayTime": "24",
+    }
+    assert entry.runtime_data.coordinator.data.forwards["1"]["no_answer"] == {
+        "enabled": True,
+        "target": "200",
+        "delay": 24,
+    }
+
+
+async def test_set_call_forward_service_updates_target_only(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry, phone = await _setup_phone(hass, monkeypatch)
+
+    await hass.services.async_call(
+        DOMAIN,
+        "set_call_forward",
+        {"account": "1", "mode": "busy", "target": "201"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    assert _forward_writes(phone)[-1] == {"BusyForwardTarget": "201"}
+    text_id = _entity_id(hass, "text", entry, "account_1_forward_busy_target")
+    assert hass.states.get(text_id).state == "201"
+
+
+async def test_set_call_forward_service_rejects_delay_for_always(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry, phone = await _setup_phone(hass, monkeypatch)
+
+    with pytest.raises(HomeAssistantError, match="no_answer"):
+        await hass.services.async_call(
+            DOMAIN,
+            "set_call_forward",
+            {
+                "account": "1",
+                "mode": "always",
+                "enabled": True,
+                "target": "200",
+                "delay": 10,
+            },
+            blocking=True,
+        )
+
+    assert _forward_writes(phone) == []
+
+
+async def test_set_call_forward_service_requires_a_setting(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry, phone = await _setup_phone(hass, monkeypatch)
+
+    with pytest.raises(HomeAssistantError, match="at least one"):
+        await hass.services.async_call(
+            DOMAIN,
+            "set_call_forward",
+            {"account": "1", "mode": "busy"},
+            blocking=True,
+        )
+
+    assert _forward_writes(phone) == []
+
+
+async def test_set_call_forward_service_enable_requires_target(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry, phone = await _setup_phone(hass, monkeypatch)
+
+    with pytest.raises(HomeAssistantError, match="target"):
+        await hass.services.async_call(
+            DOMAIN,
+            "set_call_forward",
+            {"account": "1", "mode": "busy", "enabled": True},
+            blocking=True,
+        )
+
+    assert _forward_writes(phone) == []
+
+
+async def test_set_dnd_service_defaults_to_single_active_account(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    global_entry, phone = await _setup_phone(hass, monkeypatch)
+
+    await hass.services.async_call(
+        DOMAIN, "set_dnd", {"enabled": True}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+    assert _forward_writes(phone) == [{"DndStatus": "1"}]
+    assert global_entry.runtime_data.coordinator.data.forwards["1"]["dnd"] is True
+
+
+async def test_set_dnd_service_requires_account_with_multiple_active(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry, phone = await _setup_phone(hass, monkeypatch)
+    phone.statuses = {"1": "2", "2": "2"}
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    with pytest.raises(HomeAssistantError, match="Multiple active"):
+        await hass.services.async_call(
+            DOMAIN, "set_dnd", {"enabled": True}, blocking=True
+        )
+
+    assert _forward_writes(phone) == []
+
+
+async def test_set_dnd_service_rejects_unknown_and_inactive_account(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry, phone = await _setup_phone(hass, monkeypatch)
+
+    with pytest.raises(HomeAssistantError, match="Unknown SIP account"):
+        await hass.services.async_call(
+            DOMAIN,
+            "set_dnd",
+            {"account": "9", "enabled": True},
+            blocking=True,
+        )
+    with pytest.raises(HomeAssistantError, match="not active"):
+        await hass.services.async_call(
+            DOMAIN,
+            "set_dnd",
+            {"account": "2", "enabled": True},
+            blocking=True,
+        )
+
+    assert _forward_writes(phone) == []

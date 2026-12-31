@@ -228,6 +228,14 @@
     "redial": {
       "name": "Wahlwiederholung",
       "description": "Eine Nummer aus der letzten Anrufliste des Telefons anrufen."
+    },
+    "set_dnd": {
+      "name": "Nicht stören",
+      "description": "Nicht stören für einen SIP-Account ein- oder ausschalten."
+    },
+    "set_call_forward": {
+      "name": "Anrufweiterleitung",
+      "description": "Anrufweiterleitung für einen SIP-Account konfigurieren."
     }
   }
 }

@@ -228,6 +228,14 @@
     "redial": {
       "name": "Redial",
       "description": "Call a number from the phone's recent call log."
+    },
+    "set_dnd": {
+      "name": "Do not disturb",
+      "description": "Enable or disable DND for one SIP account."
+    },
+    "set_call_forward": {
+      "name": "Call forwarding",
+      "description": "Configure call forwarding for one SIP account."
     }
   }
 }

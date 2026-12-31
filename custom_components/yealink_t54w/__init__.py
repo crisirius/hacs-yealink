@@ -34,6 +34,7 @@ from .const import (
     CONF_VERIFY_TLS,
     CONF_WEBHOOK_ID,
     DOMAIN,
+    FORWARD_MODES,
     call_control_enabled,
     is_mac,
     known_macs,
@@ -43,7 +44,7 @@ from .const import (
     syslog_port,
 )
 from .coordinator import YealinkCoordinator
-from .model import find_call_for_redial, push_source_trusted
+from .model import find_call_for_redial, is_active_account, push_source_trusted
 from .netutil import local_ip_for_host
 from .runtime import YealinkRuntime
 from .syslog import SyslogReceiver, async_start_syslog
@@ -66,6 +67,8 @@ SERVICE_DIAL = "dial"
 SERVICE_HANGUP = "hangup"
 SERVICE_REBOOT = "reboot"
 SERVICE_REDIAL = "redial"
+SERVICE_SET_DND = "set_dnd"
+SERVICE_SET_CALL_FORWARD = "set_call_forward"
 
 REDIAL_DIRECTIONS = ("any", "dialed", "received", "missed")
 
@@ -87,6 +90,27 @@ SERVICE_REDIAL_SCHEMA = vol.Schema(
     {
         vol.Optional("direction", default="any"): vol.In(REDIAL_DIRECTIONS),
         vol.Optional("account", default="Auto"): cv.string,
+        vol.Optional(ATTR_ENTRY_ID): cv.string,
+    }
+)
+
+SERVICE_SET_DND_SCHEMA = vol.Schema(
+    {
+        vol.Required("enabled"): cv.boolean,
+        vol.Optional("account"): cv.string,
+        vol.Optional(ATTR_ENTRY_ID): cv.string,
+    }
+)
+
+SERVICE_SET_CALL_FORWARD_SCHEMA = vol.Schema(
+    {
+        vol.Required("mode"): vol.In(FORWARD_MODES),
+        vol.Optional("enabled"): cv.boolean,
+        vol.Optional("target"): cv.string,
+        vol.Optional("delay"): vol.All(
+            vol.Coerce(int), vol.Range(min=0, max=120)
+        ),
+        vol.Optional("account"): cv.string,
         vol.Optional(ATTR_ENTRY_ID): cv.string,
     }
 )
@@ -368,6 +392,42 @@ def _register_services(hass: HomeAssistant) -> None:
         except YealinkError as exc:
             raise HomeAssistantError(f"Reboot failed: {exc}") from exc
 
+    async def handle_set_dnd(call: ServiceCall) -> None:
+        runtime = _runtime_for_call(hass, call)
+        account_id = _resolve_account(runtime, call.data.get("account"))
+        try:
+            await runtime.coordinator.async_set_dnd(
+                account_id, bool(call.data["enabled"])
+            )
+        except YealinkError as exc:
+            raise HomeAssistantError(f"Could not set DND: {exc}") from exc
+
+    async def handle_set_call_forward(call: ServiceCall) -> None:
+        runtime = _runtime_for_call(hass, call)
+        account_id = _resolve_account(runtime, call.data.get("account"))
+        mode = str(call.data["mode"])
+        enabled = call.data.get("enabled")
+        target = call.data.get("target")
+        delay = call.data.get("delay")
+        if enabled is None and target is None and delay is None:
+            raise HomeAssistantError(
+                "Provide at least one of enabled, target or delay"
+            )
+        if delay is not None and mode != "no_answer":
+            raise HomeAssistantError(
+                "delay is only supported for mode no_answer"
+            )
+        try:
+            await runtime.coordinator.async_set_call_forward(
+                account_id,
+                mode,
+                enabled=enabled,
+                target=target,
+                delay=delay,
+            )
+        except YealinkError as exc:
+            raise HomeAssistantError(f"Could not set call forward: {exc}") from exc
+
     hass.services.async_register(
         DOMAIN, SERVICE_DIAL, handle_dial, schema=SERVICE_DIAL_SCHEMA
     )
@@ -380,6 +440,41 @@ def _register_services(hass: HomeAssistant) -> None:
     hass.services.async_register(
         DOMAIN, SERVICE_REBOOT, handle_reboot, schema=SERVICE_TARGET_SCHEMA
     )
+    hass.services.async_register(
+        DOMAIN, SERVICE_SET_DND, handle_set_dnd, schema=SERVICE_SET_DND_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SET_CALL_FORWARD,
+        handle_set_call_forward,
+        schema=SERVICE_SET_CALL_FORWARD_SCHEMA,
+    )
+
+
+def _resolve_account(runtime: YealinkRuntime, account: str | None) -> str:
+    """Resolve a SIP account ID for the forward/DND services."""
+    data = runtime.coordinator.data
+    accounts = data.accounts if data is not None else []
+    if account is not None:
+        wanted = account.strip()
+        if not wanted:
+            raise HomeAssistantError("The SIP account must not be empty")
+        for candidate in accounts:
+            if str(candidate.get("id")) == wanted:
+                if not is_active_account(candidate):
+                    raise HomeAssistantError(
+                        f"SIP account {wanted} is not active (not registered)"
+                    )
+                return wanted
+        raise HomeAssistantError(f"Unknown SIP account: {wanted}")
+    active = [candidate for candidate in accounts if is_active_account(candidate)]
+    if not active:
+        raise HomeAssistantError("No active SIP account is configured")
+    if len(active) > 1:
+        raise HomeAssistantError(
+            "Multiple active SIP accounts are configured; pass account to select one"
+        )
+    return str(active[0].get("id"))
 
 
 def _require_call_control(runtime: YealinkRuntime) -> None:
