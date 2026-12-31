@@ -300,15 +300,15 @@ def test_account_config_field_uses_the_web_ui_naming() -> None:
     )
 
 
-def test_forward_read_fields_filters_active_accounts_and_modes() -> None:
+def test_forward_read_fields_includes_configured_accounts_and_modes() -> None:
     accounts = [{"id": "1", "registered": True}, {"id": "2", "registered": False}]
     fields = model.forward_read_fields(
         accounts, custom_forward=True, custom_dnd=False
     )
     assert "AccountAlwaysForwardSwitch.1" in fields
     assert "AccountNoAnswerForwardDelayTime.1" in fields
+    assert "AccountAlwaysForwardSwitch.2" in fields
     assert "AccountDndStatus.1" not in fields
-    assert not any(".2" in field for field in fields)
     assert fields.count("AccountAlwaysForwardSwitch.1") == 1
 
 

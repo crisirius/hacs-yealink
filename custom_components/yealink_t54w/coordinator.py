@@ -298,6 +298,74 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
                 f"Phone did not apply {what}: {', '.join(mismatch)}"
             )
 
+    def _fallback_forwards_copy(
+        self, account_id: str
+    ) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
+        forwards: dict[str, dict[str, Any]] = {}
+        for key, value in self._forwards.items():
+            entry = dict(value)
+            for mode in FORWARD_MODES:
+                if isinstance(entry.get(mode), dict):
+                    entry[mode] = dict(entry[mode])
+            forwards[key] = entry
+        account = forwards.get(account_id)
+        if account is None:
+            accounts = self.data.accounts if self.data is not None else []
+            account = map_forward_settings({}, accounts).get(account_id)
+        if account is None:
+            account = {
+                "account_id": account_id,
+                "active": True,
+                "forward_mode": "phone",
+                "dnd_mode": "phone",
+                "dnd": False,
+                "always": {"enabled": False, "target": ""},
+                "busy": {"enabled": False, "target": ""},
+                "no_answer": {"enabled": False, "target": "", "delay": 0},
+            }
+        else:
+            account = dict(account)
+            for mode in FORWARD_MODES:
+                forward = account.get(mode)
+                if isinstance(forward, dict):
+                    account[mode] = dict(forward)
+        forwards[account_id] = account
+        return forwards, account
+
+    def _fallback_dnd(
+        self, account_id: str, enabled: bool, custom: bool
+    ) -> dict[str, dict[str, Any]]:
+        forwards, account = self._fallback_forwards_copy(account_id)
+        account["dnd"] = bool(enabled)
+        account["dnd_mode"] = "custom" if custom else "phone"
+        return forwards
+
+    def _fallback_forward(
+        self,
+        account_id: str,
+        mode: str,
+        custom: bool,
+        *,
+        enabled: bool | None,
+        target: str | None,
+        delay: int | None,
+    ) -> dict[str, dict[str, Any]]:
+        forwards, account = self._fallback_forwards_copy(account_id)
+        account["forward_mode"] = "custom" if custom else "phone"
+        forward = account.get(mode)
+        if not isinstance(forward, dict):
+            forward = {"enabled": False, "target": ""}
+            if mode == "no_answer":
+                forward["delay"] = 0
+        if enabled is not None:
+            forward["enabled"] = bool(enabled)
+        if target is not None:
+            forward["target"] = target
+        if delay is not None:
+            forward["delay"] = delay
+        account[mode] = forward
+        return forwards
+
     def _write_dnd(self, account_id: str, enabled: bool) -> dict[str, dict[str, Any]]:
         self._require_active_account(account_id)
         mode_raw = self.client.read_config(
@@ -308,7 +376,13 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
         self.client.write_config(fields, page=FORWARD_CONFIG_PAGE)
         self._verify_write(fields, "DND setting")
         accounts = self.data.accounts if self.data is not None else []
-        return self._read_forward_settings(accounts)
+        try:
+            return self._read_forward_settings(accounts)
+        except YealinkError as exc:
+            _LOGGER.warning(
+                "Could not refresh forward/DND settings after DND write: %s", exc
+            )
+            return self._fallback_dnd(account_id, enabled, custom)
 
     def _write_forward(
         self,
@@ -388,7 +462,21 @@ class YealinkCoordinator(DataUpdateCoordinator[PhoneData]):
         self.client.write_config(fields, page=FORWARD_CONFIG_PAGE)
         self._verify_write(fields, "forward setting")
         accounts = self.data.accounts if self.data is not None else []
-        return self._read_forward_settings(accounts)
+        try:
+            return self._read_forward_settings(accounts)
+        except YealinkError as exc:
+            _LOGGER.warning(
+                "Could not refresh forward/DND settings after forward write: %s",
+                exc,
+            )
+            return self._fallback_forward(
+                account_id,
+                mode,
+                custom,
+                enabled=enabled,
+                target=target_value,
+                delay=delay_value,
+            )
 
     def _apply_forward_snapshot(
         self, forwards: dict[str, dict[str, Any]]

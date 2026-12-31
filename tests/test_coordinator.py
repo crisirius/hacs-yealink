@@ -526,3 +526,105 @@ async def test_write_readback_mismatch_raises(
 
     with pytest.raises(YealinkError, match="did not apply"):
         await coordinator.async_set_dnd("1", True)
+
+
+async def test_temporary_unregister_keeps_custom_forward_values(
+    hass: HomeAssistant,
+) -> None:
+    client = FakeClient()
+    client.forward_config.update(
+        {
+            "ForwardMode": "1",
+            "DndMode": "1",
+            "AccountAlwaysForwardSwitch.1": "1",
+            "AccountAlwaysForwardTarget.1": "+49123",
+            "AccountDndStatus.1": "1",
+        }
+    )
+    coordinator = _coordinator(hass, client)
+    coordinator.data = await coordinator._async_update_data()
+    assert coordinator.data.forwards["1"]["always"] == {
+        "enabled": True,
+        "target": "+49123",
+    }
+
+    client.account_status = lambda: {"1": "0"}  # type: ignore[method-assign]
+    coordinator.data = await coordinator._async_update_data()
+
+    assert coordinator.data.forwards["1"]["active"] is False
+    assert coordinator.data.forwards["1"]["always"] == {
+        "enabled": True,
+        "target": "+49123",
+    }
+    assert coordinator.data.forwards["1"]["dnd"] is True
+
+
+async def test_dnd_write_succeeds_when_post_write_refresh_fails(
+    hass: HomeAssistant,
+) -> None:
+    client = FakeClient()
+    coordinator = _coordinator(hass, client)
+    coordinator.data = await coordinator._async_update_data()
+    original_write = client.write_config
+    original_read = client.read_config
+    read_calls = {"n": 0}
+
+    def read_after_write(
+        names: list[str], page: str | None = None
+    ) -> dict[str, str]:
+        read_calls["n"] += 1
+        if read_calls["n"] == 2:
+            raise YealinkError("refresh failed")
+        return original_read(names, page)
+
+    def write_wrapper(
+        values: dict[str, str], page: str | None = None
+    ) -> dict[str, Any]:
+        result = original_write(values, page)
+        client.read_config = read_after_write  # type: ignore[method-assign]
+        return result
+
+    client.write_config = write_wrapper  # type: ignore[method-assign]
+
+    await coordinator.async_set_dnd("1", True)
+
+    assert coordinator.data is not None
+    assert coordinator.data.forwards["1"]["dnd"] is True
+
+
+async def test_forward_write_succeeds_when_post_write_refresh_fails(
+    hass: HomeAssistant,
+) -> None:
+    client = FakeClient()
+    coordinator = _coordinator(hass, client)
+    coordinator.data = await coordinator._async_update_data()
+    original_write = client.write_config
+    original_read = client.read_config
+    read_calls = {"n": 0}
+
+    def read_after_write(
+        names: list[str], page: str | None = None
+    ) -> dict[str, str]:
+        read_calls["n"] += 1
+        if read_calls["n"] == 2:
+            raise YealinkError("refresh failed")
+        return original_read(names, page)
+
+    def write_wrapper(
+        values: dict[str, str], page: str | None = None
+    ) -> dict[str, Any]:
+        result = original_write(values, page)
+        client.read_config = read_after_write  # type: ignore[method-assign]
+        return result
+
+    client.write_config = write_wrapper  # type: ignore[method-assign]
+
+    await coordinator.async_set_call_forward(
+        "1", "busy", enabled=True, target="201"
+    )
+
+    assert coordinator.data is not None
+    assert coordinator.data.forwards["1"]["busy"] == {
+        "enabled": True,
+        "target": "201",
+    }

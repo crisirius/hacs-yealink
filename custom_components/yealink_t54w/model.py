@@ -96,7 +96,7 @@ def forward_read_fields(
     custom_forward: bool,
     custom_dnd: bool,
 ) -> list[str]:
-    """Return the custom-mode config fields needed for active accounts."""
+    """Return the custom-mode config fields for the configured accounts."""
     fields: list[str] = []
 
     def add(name: str) -> None:
@@ -104,8 +104,6 @@ def forward_read_fields(
             fields.append(name)
 
     for account in accounts:
-        if not is_active_account(account):
-            continue
         account_id = str(account.get("id"))
         if custom_forward:
             for switch_field, target_field, delay_field in FORWARD_FIELDS.values():
