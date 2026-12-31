@@ -6,6 +6,44 @@ same release.
 Alle wesentlichen Änderungen, neueste zuerst. Beide Sprachen beschreiben
 dasselbe Release.
 
+## 1.8.0 – 2026-12-31
+
+**English**
+
+- **DND and call forwarding per account:** new switches for do not disturb,
+  forward always, forward busy and forward no-answer, target text entities for
+  each forward mode and a number entity for the no-answer delay. Entities are
+  created only for active (registered) SIP accounts; an account that becomes
+  active later gets its entities added
+- **Verified phone config:** reads and writes the phone's `FeaturesForward`
+  configuration through the existing web API, using phone-mode or custom-mode
+  `Account<Field>.<id>` fields as currently configured. The mode is not changed
+  automatically; writes are verified by reading the values back
+- **Services:** new `yealink_t54w.set_dnd` and
+  `yealink_t54w.set_call_forward` services with account selection, forwarding
+  mode, target (max. 32 characters) and no-answer delay (0–120 s)
+- Tests, translations and bilingual documentation for the new entities and
+  services
+
+**Deutsch**
+
+- **Nicht stören und Anrufweiterleitung pro Account:** neue Schalter für Nicht
+  stören, Immer weiterleiten, Weiterleiten bei Besetzt und Weiterleiten bei
+  keine Antwort, Ziel-Text-Entities je Weiterleitungsmodus und eine
+  Number-Entity für die Klingelzeit. Entities werden nur für aktive
+  (registrierte) SIP-Accounts angelegt; wird ein Account später aktiv, kommen
+  seine Entities automatisch dazu
+- **Verifizierte Telefon-Konfiguration:** liest und schreibt die
+  `FeaturesForward`-Konfiguration über die bestehende Web-API und nutzt dabei
+  je nach aktueller Einstellung die Telefon- oder Custom-Felder
+  `Account<Feld>.<id>`. Der Modus wird nicht automatisch umgestellt;
+  Schreibvorgänge werden durch Zurücklesen geprüft
+- **Services:** neue Services `yealink_t54w.set_dnd` und
+  `yealink_t54w.set_call_forward` mit Account-Auswahl, Weiterleitungsmodus,
+  Zielnummer (max. 32 Zeichen) und Klingelzeit (0–120 s)
+- Tests, Übersetzungen und zweisprachige Dokumentation für die neuen Entities
+  und Services
+
 ## 1.7.1 – 2026-12-30
 
 **English**

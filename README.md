@@ -5,7 +5,7 @@ with the **T54W**, firmware `96.87.0.15` and `96.87.0.28`). It talks directly
 to the phone's unofficial web API: no cloud, no MQTT broker and no separate
 monitor process. It provides online, talking and ringing state, firmware/MAC/IP
 data, Wi-Fi, SIP line registration, the latest call, call events with caller
-info, optional Bluetooth headset
+info, DND and call forwarding per active SIP account, optional Bluetooth headset
 detection over syslog, and call control (dial, hang up, reboot) through
 buttons, services and a text entity.
 
@@ -14,7 +14,8 @@ buttons, services and a text entity.
 spricht die inoffizielle Web-API des Telefons direkt an: ohne Cloud, ohne
 MQTT-Broker und ohne zusätzlichen Monitor-Prozess. Sie liefert Online-, Gesprächs-
 und Klingelstatus, Firmware-/MAC-/IP-Daten, WLAN, SIP-Leitungsregistrierung,
-den letzten Anruf, Anrufereignisse mit Anrufer-Infos, optionale
+den letzten Anruf, Anrufereignisse mit Anrufer-Infos, Nicht stören und
+Anrufweiterleitung pro aktivem SIP-Account, optionale
 Bluetooth-Headset-Erkennung per Syslog sowie
 Anrufsteuerung (wählen, auflegen, neustarten) über Buttons, Services und eine
 Text-Entity.
@@ -32,6 +33,9 @@ Text-Entity.
 - **Anrufereignisse:** Event-Entity `Anruf` mit Anrufer-Nummer und -Name für
   jedes per Action-URL gemeldete Anrufereignis (Ereignisse nur mit der
   Klingel-Option, da das Telefon sonst nicht pusht)
+- **Weiterleitung & DND:** pro aktivem SIP-Account Schalter für Nicht stören,
+  Immer weiterleiten, Weiterleiten bei Besetzt und Weiterleiten bei keine
+  Antwort sowie Zielnummern und Klingelzeit
 - **Headset:** verbunden, Modell und MAC (per Syslog, optional)
 - **Anrufsteuerung:** Auflegen-Button, Neustart-Button, Dial-Service, Anrufnummer-Entity
 - **Automatischer Re-Login:** nach einem Telefon-Neustart meldet sich die
@@ -140,6 +144,12 @@ Gerätenamen abgeleitet, z. B. `sensor.yealink_t54w_firmware`.
 | Leitung *n* Status | Sensor | Registrierungsstatus |
 | Leitung *n* Nummer | Sensor (diagnostic) | SIP-Benutzername |
 | Leitung *n* registriert | Binary Sensor | Registrierung |
+| Leitung *n* Nicht stören | Switch | DND für diesen Account; Attribut `mode` (`phone`/`custom`) |
+| Leitung *n* Immer weiterleiten | Switch | Weiterleitung immer; Attribute `target`, `mode` |
+| Leitung *n* Weiterleiten bei Besetzt | Switch | Weiterleitung bei besetzt; Attribute `target`, `mode` |
+| Leitung *n* Weiterleiten bei keine Antwort | Switch | Weiterleitung bei keine Antwort; Attribute `target`, `delay`, `mode` |
+| Leitung *n* Ziel für … | Text | Zielnummer je Weiterleitungsmodus (max. 32 Zeichen) |
+| Leitung *n* Klingelzeit bis Weiterleitung | Number | Sekunden bis zur Weiterleitung bei keine Antwort (0–120 s) |
 | Headset | Sensor | Modellname (nur mit Syslog) |
 | Headset-MAC-Adresse | Sensor (diagnostic) | Bluetooth-MAC (nur mit Syslog) |
 | Headset verbunden | Binary Sensor | Verbindungsstatus (nur mit Syslog) |
@@ -151,6 +161,13 @@ Die Leitungs-Entities werden beim Einrichten aus den aktuell konfigurierten
 Accounts erzeugt. Kommt später ein Account hinzu, legt die Integration die
 zugehörigen Entities beim nächsten Poll selbst an – ein Neuladen ist nicht
 nötig.
+
+Die neuen DND- und Weiterleitungs-Entities werden nur für **aktive**
+(registrierte) SIP-Accounts angelegt. Wird ein Account später aktiv, kommen
+seine Entities automatisch dazu; bei einem kurzen Registrierungsverlust bleiben
+sie bestehen. Die Integration liest die aktuelle Einstellung des Telefons
+(`mode`: `phone` oder `custom`) und schreibt passend in die Telefon- oder
+Account-Felder, ohne den Modus automatisch umzustellen.
 
 ## Services
 
@@ -186,6 +203,37 @@ service: yealink_t54w.hangup
 
 ```yaml
 service: yealink_t54w.reboot
+```
+
+### `yealink_t54w.set_dnd`
+
+Schaltet Nicht stören für einen SIP-Account ein oder aus. `account` ist die
+Account-ID (z. B. `"1"`) und kann weggelassen werden, wenn nur ein aktiver
+Account existiert.
+
+```yaml
+service: yealink_t54w.set_dnd
+data:
+  account: "1"
+  enabled: true
+```
+
+### `yealink_t54w.set_call_forward`
+
+Konfiguriert eine Weiterleitung für einen SIP-Account. `mode` ist `always`,
+`busy` oder `no_answer`; mindestens eines von `enabled`, `target` oder `delay`
+muss angegeben werden. `target` darf maximal 32 Zeichen lang sein, `delay` gilt
+nur für `no_answer` und reicht von 0 bis 120 Sekunden. Beim Einschalten muss
+eine Zielnummer gesetzt sein.
+
+```yaml
+service: yealink_t54w.set_call_forward
+data:
+  account: "1"
+  mode: no_answer          # always | busy | no_answer
+  enabled: true
+  target: "+491701234567"
+  delay: 24
 ```
 
 Bei mehreren Telefonen jeweils `entry_id` mitgeben. Die `entry_id` findet man
@@ -380,14 +428,16 @@ custom_components/yealink_t54w/
 ├── entity.py          gemeinsame Gerätezuordnung
 ├── event.py           Anrufereignis-Entity (Action-URL-Push)
 ├── manifest.json
-├── model.py           reine Antwort-Abbildung und Klingel-Statelogik (ohne Home Assistant)
+├── model.py           reine Antwort-Abbildung, Weiterleitungs-/DND-Felder und Klingel-Statelogik (ohne Home Assistant)
 ├── netutil.py         Netzwerk-Helfer (ohne Home Assistant)
+├── number.py          Klingelzeit für Weiterleitung bei keine Antwort
 ├── runtime.py         Laufzeitobjekte eines Eintrags
 ├── sensor.py          Status (inkl. Klingelt), Gerät, WLAN, Anrufliste, Headset
 ├── services.yaml
 ├── strings.json
+├── switch.py          DND- und Weiterleitungs-Schalter pro SIP-Account
 ├── syslog.py          UDP-Listener für die Headset-Erkennung
-├── text.py            Anrufnummer (Setzen löst Anruf aus)
+├── text.py            Anrufnummer (Setzen löst Anruf aus) und Weiterleitungsziele
 └── translations/      de.json, en.json
 ```
 
@@ -418,7 +468,7 @@ HACS erkennt Updates über GitHub-Releases. Vor dem Push die Version in
 und ein Release anlegen:
 
 ```bash
-git tag v1.7.1
+git tag v1.8.0
 git push origin main --tags
 ```
 
